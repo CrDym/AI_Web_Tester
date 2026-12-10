@@ -24,4 +24,4 @@
 
 ## ⚙️ 底层架构
 - [ ] **Playwright 驱动层抽象**：现在的 `PlaywrightDriver` 还有些操作写死在里面，考虑进一步抽象接口，方便后续大家根据自己的业务需要扩展（比如增加双击、拖拽、长按等复杂交互）。
-- [ ] **Prompt 模板外置**：目前 `AITesterAgent` 和 `SelfHealer` 里的系统提示词是写在代码里的，未来可以抽离，方便不同业务团队自己魔改大模型的人设和规则。
+- [x] **Prompt 模板外置**：系统提示词统一放在 `src/ai_tester/prompts/` 目录，可在 Web 控制台“设置”里直接编辑；需要单独存放时用 `AI_TESTER_PROMPTS_DIR` 指定目录。

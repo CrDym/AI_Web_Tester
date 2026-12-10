@@ -124,7 +124,7 @@ npm run e2e:smoke
 
 `npm run e2e:smoke` 会启动隔离的临时前后端、临时数据库和临时提示词目录，覆盖注册/登录、设置保存、用例创建/保存、套件创建/维护等主链路。
 
-当前后端测试共 32 个（`test_web_server_api.py` 24 / `test_runner.py` 5 / `test_suite_runner.py` 3），含生成脚本注入回归、断言自愈隔离、排队取消、运行超时与 stopped 终态不被覆盖、备份恢复完整性、鉴权拒绝等关键链路回归。
+当前后端测试共 45 个（`test_web_server_api.py` 35 / `test_runner.py` 7 / `test_suite_runner.py` 3），含生成脚本注入回归、断言自愈隔离、排队取消、运行超时与 stopped 终态不被覆盖、备份恢复完整性、鉴权拒绝等关键链路回归。
 
 ## 致谢
 

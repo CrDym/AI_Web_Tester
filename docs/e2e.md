@@ -17,7 +17,7 @@ venv/bin/python -m pytest web_server/test_web_server_api.py web_server/test_runn
 
 各测试文件实际覆盖点：
 
-`web_server/test_web_server_api.py`（24 项）：
+`web_server/test_web_server_api.py`（35 项）：
 
 - 路径穿越拒绝（upload_script、prompt 更新）
 - 配置保存与脱敏、保留未知 env key、使用已存 key 测试连接
@@ -28,7 +28,7 @@ venv/bin/python -m pytest web_server/test_web_server_api.py web_server/test_runn
 - 鉴权拒绝：无 Authorization 头返回 401
 - 自愈批准：歧义空 selector intent 拒绝
 
-`web_server/test_runner.py`（5 项）：
+`web_server/test_runner.py`（7 项）：
 
 - `stop_active_run` 未知 run_id 返回 404
 - `stop_active_run` 终止进程并写入 stopped meta

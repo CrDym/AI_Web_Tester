@@ -124,7 +124,7 @@ npm run e2e:smoke
 
 `npm run e2e:smoke` starts isolated temporary frontend/backend services, a temporary database, and a temporary prompts directory. It covers setup/login, settings save, case creation/save, and suite creation/maintenance.
 
-The backend currently has 32 tests (`test_web_server_api.py` 24 / `test_runner.py` 5 / `test_suite_runner.py` 3), covering key regression paths such as generated-script injection, assertion/self-heal isolation, queue cancellation, run timeout and stopped-terminal-state preservation, backup restore integrity, and unauthenticated request rejection.
+The backend currently has 45 tests (`test_web_server_api.py` 35 / `test_runner.py` 7 / `test_suite_runner.py` 3), covering key regression paths such as generated-script injection, assertion/self-heal isolation, queue cancellation, run timeout and stopped-terminal-state preservation, backup restore integrity, and unauthenticated request rejection.
 
 ## Acknowledgments
 

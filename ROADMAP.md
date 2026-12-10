@@ -29,18 +29,18 @@
 - 稳定性修复：套件从 SQLite 主存储运行、套件失败状态准确汇总、用例局部更新不清空 steps、脚本路径安全校验
 - Token 消耗统计：运行记录、套件汇总、自愈事件、修复建议、配置测试、NL2Case 生成等全链路展示
 - 数据存储：SQLite（tests/tester.db）、运行目录（tests/run_history）、套件运行目录（tests/suite_history）
-- 工程保障：后端 32 项、前端 24 项测试，GitHub Actions CI；录制全链路核验 `tools/recorder_e2e.py`、浏览器烟测 `tools/e2e_smoke.py`
+- 工程保障：后端 45 项、前端 35 项测试，GitHub Actions CI；录制全链路核验 `tools/recorder_e2e.py`、浏览器烟测 `tools/e2e_smoke.py`
 
 ## 遗留问题（之前留下的尾巴，先清掉）
 
-这些不是新功能，是之前会话留下的未完成或过时内容。带日期的 5 项已在 2026-12-10 处理，其余 3 项还没做。
+这些不是新功能，是之前会话留下的未完成或过时内容。带日期的 6 项已在 2026-12-10 处理，其余 2 项还没做。
 
 - [x] 录制插件缺一个文件：`extension/manifest.json` 引用的 `extension/lib/html2canvas.min.js` 已入库，别人克隆后录制器可以正常加载（2026-12-10 处理）
 - [x] 录制同步的密码（`AI_TESTER_RECORDER_TOKEN`）可以正常启用：录制器弹窗新增“同步密码”框，密码保存在浏览器本地，同步时自动带上。密码不填或填错时弹窗会提示原因，填对后可重试（2026-12-10 处理）
 - [x] 文档与实际不符：已改正两份 README 与 `docs/e2e.md` 的测试数量、`docs/api.md` 缺失的接口、`ARCHITECTURE.md` 中 `agent.py` 的状态、`TODO.md` 的步骤排序方式（2026-12-10 处理）
 - [x] 已删除两个误入库的临时文件：`tmp_nl_import_result.json`、`tmp_nl_import_test.md`（2026-12-10 处理）
 - [x] 已删除两个从未被调用的函数：`web_server/app.py` 里的 `_update_suites_case_ref`、`_rename_case_run_refs`（2026-12-10 处理）
-- [ ] 提示词存放位置不统一：修复建议的提示词只写在代码里，`AI_TESTER_PROMPTS_DIR` 对自愈引擎不生效
+- [x] 提示词已统一存放在 `src/ai_tester/prompts/`：引擎与后端读取同一目录，控制台保存后对新启动的运行生效；AI 修复建议的提示词改为文件 `ai_fix_system_prompt.txt`，可在控制台编辑；提示词文件缺失时接口直接报错，不再悄悄换成备用短句（2026-12-10 处理）
 - [ ] Python 3.8 已停止维护：本地环境和 CI 都固定在 3.8，升级到 3.11+ 还没开始
 - [ ] CI 不跑前端 lint，不检查录制插件，也没有自动更新依赖的配置（dependabot）
 
@@ -124,4 +124,4 @@
 4. **恢复误删的运行记录 + 导出单次运行产物**。
 5. **套件失败策略与复跑失败用例**：为批量回归打基础。
 
-遗留问题中还没做的 3 项（提示词存放位置、Python 3.8 升级、CI 缺口）不排在上面的顺序里，单独安排。
+遗留问题中还没做的 2 项（Python 3.8 升级、CI 缺口）不排在上面的顺序里，单独安排。
