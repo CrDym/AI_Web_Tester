@@ -34,6 +34,8 @@
 | POST | `/api/cases/{case_id}/rename` | 重命名用例 |
 | POST | `/api/cases/{case_id}/restore` | 从 `.bak` 恢复上一版 |
 | GET | `/api/cases/{case_id}/script` | 获取动态生成的 pytest 脚本 |
+| PUT | `/api/cases/{case_id}/script` | 保存手改的用例脚本 |
+| DELETE | `/api/cases/{case_id}/script` | 删除手改的用例脚本，恢复使用自动生成的脚本 |
 | POST | `/api/cases/batch_group` | 批量移动分组 |
 | POST | `/api/cases/{case_id}/heal/approve` | 批准自愈 selector 写回 |
 
@@ -56,6 +58,7 @@
 | POST | `/api/runs/{run_id}/stop` | 停止运行 |
 | DELETE | `/api/runs/{run_id}` | 删除运行记录 |
 | POST | `/api/runs/batch_delete` | 批量删除运行记录 |
+| POST | `/api/runs/cleanup` | 按保留条数清理运行历史，其余软删除到 `_deleted` |
 | GET | `/api/runs/{run_id}/screenshots/{filename}` | 获取截图 base64 |
 | POST | `/api/runs/{run_id}/ai_fix_suggest` | 生成失败修复建议 |
 

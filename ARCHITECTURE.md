@@ -17,7 +17,7 @@
 │   ├── driver.py         # Playwright 驱动封装 (处理 iframe, 滚动, 遮挡物消除等高级操作)
 │   ├── healer.py         # AI 自愈引擎 (DOM + 可选截图, LLM 意图匹配, 自愈事件上报)
 │   ├── inject/           # 注入到浏览器的 JS 脚本 (用于提取页面 DOM 树和交互元素)
-│   └── agent.py          # (规划中) 高级自主测试 Agent
+│   └── agent.py          # 自然语言意图执行引擎 (AITesterAgent：DOM 压缩、意图重放缓存、视觉回退)
 ├── extension/            # Chrome 浏览器录制插件 (CRX)
 │   ├── manifest.json     # 插件清单
 │   └── src/              # 注入脚本，用于捕获用户的点击、输入并生成测试 JSON

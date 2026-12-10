@@ -34,6 +34,8 @@ The backend listens on `http://127.0.0.1:8000` by default. In development, the f
 | POST | `/api/cases/{case_id}/rename` | Rename case |
 | POST | `/api/cases/{case_id}/restore` | Restore from `.bak` |
 | GET | `/api/cases/{case_id}/script` | Generated pytest script |
+| PUT | `/api/cases/{case_id}/script` | Save a hand-edited case script |
+| DELETE | `/api/cases/{case_id}/script` | Delete the hand-edited case script and fall back to the auto-generated script |
 | POST | `/api/cases/batch_group` | Move cases to group |
 | POST | `/api/cases/{case_id}/heal/approve` | Approve selector rewrite |
 
@@ -56,6 +58,7 @@ The backend listens on `http://127.0.0.1:8000` by default. In development, the f
 | POST | `/api/runs/{run_id}/stop` | Stop run |
 | DELETE | `/api/runs/{run_id}` | Delete run |
 | POST | `/api/runs/batch_delete` | Batch delete runs |
+| POST | `/api/runs/cleanup` | Clean up run history, keeping the most recent N runs and moving the rest to `_deleted` |
 | GET | `/api/runs/{run_id}/screenshots/{filename}` | Screenshot base64 |
 | POST | `/api/runs/{run_id}/ai_fix_suggest` | Generate AI fix suggestion |
 

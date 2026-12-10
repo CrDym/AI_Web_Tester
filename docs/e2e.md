@@ -17,7 +17,7 @@ venv/bin/python -m pytest web_server/test_web_server_api.py web_server/test_runn
 
 各测试文件实际覆盖点：
 
-`web_server/test_web_server_api.py`（22 项）：
+`web_server/test_web_server_api.py`（24 项）：
 
 - 路径穿越拒绝（upload_script、prompt 更新）
 - 配置保存与脱敏、保留未知 env key、使用已存 key 测试连接
