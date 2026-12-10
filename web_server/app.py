@@ -348,42 +348,6 @@ def _suite_run_dir(suite_run_id: str) -> str:
 def _suite_run_meta_path(suite_run_id: str) -> str:
     return os.path.join(_suite_run_dir(suite_run_id), "meta.json")
 
-def _update_suites_case_ref(old_case_id: str, new_case_id: str) -> None:
-    try:
-        if not old_case_id or not new_case_id or old_case_id == new_case_id:
-            return
-        if not os.path.exists(SUITES_DIR):
-            return
-        for fname in os.listdir(SUITES_DIR):
-            if not fname.endswith(".json"):
-                continue
-            p = os.path.join(SUITES_DIR, fname)
-            try:
-                with open(p, "r", encoding="utf-8") as fp:
-                    doc = json.load(fp)
-            except Exception:
-                continue
-            updated = False
-            if doc.get("setup_case_id") == old_case_id:
-                doc["setup_case_id"] = new_case_id
-                updated = True
-            case_ids = doc.get("case_ids") or []
-            if isinstance(case_ids, list):
-                new_case_ids = []
-                for cid in case_ids:
-                    if cid == old_case_id:
-                        new_case_ids.append(new_case_id)
-                        updated = True
-                    else:
-                        new_case_ids.append(cid)
-                doc["case_ids"] = new_case_ids
-            if updated:
-                doc["updated_at"] = int(time.time())
-                with open(p, "w", encoding="utf-8") as fp:
-                    json.dump(doc, fp, ensure_ascii=False, indent=2)
-    except Exception:
-        return
-
 def _migrate_run_meta(meta: Any, meta_path: Optional[str] = None) -> Dict[str, Any]:
     if not isinstance(meta, dict):
         meta = {}
@@ -469,27 +433,6 @@ def _list_suite_runs(suite_id: Optional[str] = None) -> List[Dict[str, Any]]:
         })
     runs.sort(key=lambda x: x.get("started_at") or 0, reverse=True)
     return runs
-
-def _rename_case_run_refs(old_case_id: str, new_case_id: str) -> int:
-    if not old_case_id or not new_case_id or not os.path.exists(RUNS_DIR):
-        return 0
-    updated = 0
-    for d in os.listdir(RUNS_DIR):
-        meta_path = os.path.join(RUNS_DIR, d, "meta.json")
-        if not os.path.exists(meta_path):
-            continue
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                meta = json.load(f)
-            if not _case_id_matches_run(meta.get("case_id"), old_case_id):
-                continue
-            meta["case_id"] = new_case_id
-            with open(meta_path, "w", encoding="utf-8") as f:
-                json.dump(meta, f, ensure_ascii=False, indent=2)
-            updated += 1
-        except Exception:
-            continue
-    return updated
 
 def _case_id_matches_run(meta_case_id: Any, requested_case_id: str) -> bool:
     stored = str(meta_case_id or "").strip()
