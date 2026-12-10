@@ -1,4 +1,5 @@
 import json
+import os
 from typing import Any
 
 from langchain_core.messages import AIMessage
@@ -34,6 +35,15 @@ class CompatChatOpenAI(ChatOpenAI):
             )
 
         return super()._create_chat_result(response, generation_info)
+
+
+def get_prompts_dir() -> str:
+    """所有提示词文件所在目录：优先 AI_TESTER_PROMPTS_DIR，否则仓库内 src/ai_tester/prompts。"""
+    raw = (os.environ.get("AI_TESTER_PROMPTS_DIR") or "").strip()
+    if raw:
+        return os.path.abspath(raw)
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(repo_root, "src", "ai_tester", "prompts")
 
 
 def create_chat_openai(**kwargs: Any) -> ChatOpenAI:

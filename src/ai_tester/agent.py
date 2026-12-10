@@ -4,7 +4,7 @@ from typing import Dict, Any
 from .driver import PlaywrightDriver
 from .logger import logger
 from . import run_context
-from .llm_utils import create_chat_openai
+from .llm_utils import create_chat_openai, get_prompts_dir
 from langchain.schema import HumanMessage, SystemMessage
 
 class AITesterAgent:
@@ -40,8 +40,8 @@ class AITesterAgent:
         """加载系统提示词模板，支持外部传入或读取默认文件"""
         prompt_path = os.environ.get("AI_TESTER_AGENT_PROMPT_PATH")
         if not prompt_path:
-            # 默认读取同目录下的 prompts/agent_system_prompt.txt
-            prompt_path = os.path.join(os.path.dirname(__file__), 'prompts', 'agent_system_prompt.txt')
+            # 默认读取提示词目录（AI_TESTER_PROMPTS_DIR 或仓库内 src/ai_tester/prompts）下的 agent_system_prompt.txt
+            prompt_path = os.path.join(get_prompts_dir(), 'agent_system_prompt.txt')
         
         try:
             with open(prompt_path, 'r', encoding='utf-8') as f:

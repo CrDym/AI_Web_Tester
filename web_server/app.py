@@ -88,9 +88,13 @@ except Exception:
 
 from langchain_core.messages import SystemMessage, HumanMessage
 try:
-    from src.ai_tester.llm_utils import create_chat_openai
+    from src.ai_tester.llm_utils import create_chat_openai, get_prompts_dir
 except Exception:
-    from llm_utils import create_chat_openai
+    from llm_utils import create_chat_openai, get_prompts_dir
+try:
+    from web_server.routes_case_generation import PromptPresetError, _load_prompt_preset
+except Exception:
+    from routes_case_generation import PromptPresetError, _load_prompt_preset
 
 app = FastAPI()
 
@@ -164,6 +168,19 @@ SUITE_RUNS_DIR = os.path.join(PROJECT_ROOT, "tests", "suite_history")
 os.makedirs(SUITE_RUNS_DIR, exist_ok=True)
 ENVS_FILE = os.path.join(PROJECT_ROOT, "tests", "environments.json")
 PROMPTS_DIR = os.environ.get("AI_TESTER_PROMPTS_DIR") or os.path.join(PROJECT_ROOT, "src", "ai_tester", "prompts")
+# 导入时的初始值：用于识别测试对模块属性 PROMPTS_DIR 的覆盖
+_BASELINE_PROMPTS_DIR = PROMPTS_DIR
+# 导入时（早于 .env 加载）已显式设置的变量：显式环境变量始终优先于 .env 中的同名值
+_EXPLICIT_PROMPTS_DIR = (os.environ.get("AI_TESTER_PROMPTS_DIR") or "").strip()
+
+
+def _resolved_prompts_dir() -> str:
+    """提示词目录：测试覆盖模块属性 PROMPTS_DIR 时优先用它，否则每次按当前环境解析。"""
+    if os.path.abspath(PROMPTS_DIR) != os.path.abspath(_BASELINE_PROMPTS_DIR):
+        return PROMPTS_DIR
+    # 读取 .env 时不覆盖显式设置的变量，再按当前环境解析提示词目录
+    _load_env(override=False)
+    return get_prompts_dir()
 
 try:
     from dotenv import load_dotenv
@@ -171,12 +188,15 @@ try:
 except Exception:
     pass
 
-def _load_env() -> None:
+def _load_env(override: bool = True) -> None:
     try:
         from dotenv import load_dotenv
-        load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=True)
+        load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=override)
     except Exception:
         pass
+    # 显式设置的 AI_TESTER_PROMPTS_DIR 不被 .env 覆盖
+    if override and _EXPLICIT_PROMPTS_DIR:
+        os.environ["AI_TESTER_PROMPTS_DIR"] = _EXPLICIT_PROMPTS_DIR
 
 def _safe_case_name(name: str) -> str:
     name = (name or "").strip()
@@ -272,7 +292,7 @@ def _safe_script_path(name: str) -> str:
     return file_path
 
 def _safe_prompt_path(filename: str) -> str:
-    file_path, _ = safe_child_path(PROMPTS_DIR, filename, suffix=".txt", error_label="Invalid filename")
+    file_path, _ = safe_child_path(_resolved_prompts_dir(), filename, suffix=".txt", error_label="Invalid filename")
     return file_path
 
 def _suite_doc_from_model(s: SuiteModel) -> Dict[str, Any]:
@@ -666,14 +686,10 @@ def _make_ai_fix_suggestion(run_meta: Dict[str, Any], case_doc: Dict[str, Any], 
         "all_steps": case_doc.get("steps") or [],
     }
 
-    system = (
-        "你是资深自动化测试工程师。你要根据一次测试失败的上下文，输出“用例修复建议”。\n"
-        "原则：\n"
-        "1) 不要编造页面上不存在的元素或选择器；如果无法确定 selector，请明确建议“重新录制/补充 selector”。\n"
-        "2) 如果发现步骤定义不完整（例如 input 缺少 value/selector、复合意图），要明确指出并给出可执行的改法。\n"
-        "3) 输出必须是 JSON，且必须可被 json.loads 解析。\n"
-        "4) 如果你能给出可直接应用的 patched_steps，请保证其结构与输入 steps 一致（list of step objects）。\n"
-    )
+    try:
+        system = _load_prompt_preset(_resolved_prompts_dir(), "ai_fix_system_prompt.txt")
+    except PromptPresetError as exc:
+        raise HTTPException(status_code=503, detail={"error": str(exc)}) from exc
 
     user = (
         "请分析下面的运行失败上下文，给出修复建议。\n"
@@ -1100,7 +1116,7 @@ def _normalize_recorded_steps(steps: Any) -> Dict[str, Any]:
 app.include_router(create_case_generation_router(CaseGenerationRouteDeps(
     session_factory=SessionLocal,
     case_model=CaseModel,
-    prompts_dir=lambda: PROMPTS_DIR,
+    prompts_dir=_resolved_prompts_dir,
     load_env=_load_env,
     stable_case_id=_stable_case_id,
     validate_case_placeholders=_validate_case_placeholders_or_raise,
@@ -1389,7 +1405,7 @@ async def push_screenshot(session_id: str, request: Request):
 app.include_router(create_config_router(ConfigRouteDeps(
     get_project_root=lambda: PROJECT_ROOT,
     get_envs_file=lambda: ENVS_FILE,
-    get_prompts_dir=lambda: PROMPTS_DIR,
+    get_prompts_dir=_resolved_prompts_dir,
     stable_env_id=_stable_env_id,
     safe_prompt_path=_safe_prompt_path,
     load_env=_load_env,

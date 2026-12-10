@@ -63,17 +63,24 @@ def _prompt_file_path(prompts_dir: str, filename: str) -> str:
     return path
 
 
-def _load_prompt_preset(prompts_dir: str, filename: str, fallback: str = "") -> str:
+class PromptPresetError(Exception):
+    """提示词文件缺失、不可读或为空。"""
+
+    def __init__(self, filename: str):
+        self.filename = filename
+        super().__init__(f"提示词文件缺失或为空: {filename}")
+
+
+def _load_prompt_preset(prompts_dir: str, filename: str) -> str:
+    path = _prompt_file_path(prompts_dir, filename)
     try:
-        path = _prompt_file_path(prompts_dir, filename)
-        if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as file:
-                content = file.read().strip()
-            if content:
-                return content
-    except Exception:
-        pass
-    return fallback
+        with open(path, "r", encoding="utf-8") as file:
+            content = file.read().strip()
+    except OSError as exc:
+        raise PromptPresetError(filename) from exc
+    if not content:
+        raise PromptPresetError(filename)
+    return content
 
 
 def _strip_json_markdown(content: str) -> str:
@@ -215,6 +222,11 @@ def create_case_generation_router(deps: CaseGenerationRouteDeps) -> APIRouter:
             return JSONResponse({"error": "请先在设置中配置 OpenAI API Key"}, status_code=400)
 
         try:
+            system_prompt = _load_prompt_preset(deps.prompts_dir(), "nl2case_system_prompt.txt")
+        except PromptPresetError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=503)
+
+        try:
             llm = create_chat_openai(
                 model=model_name,
                 api_key=api_key,
@@ -224,7 +236,6 @@ def create_case_generation_router(deps: CaseGenerationRouteDeps) -> APIRouter:
                 max_retries=1,
                 model_kwargs={"response_format": {"type": "json_object"}},
             )
-            system_prompt = _load_prompt_preset(deps.prompts_dir(), "nl2case_system_prompt.txt", "你是一个自动化的测试用例生成专家。请将用户的自然语言测试指令转换为结构化 JSON。")
             user_prompt = f"初始URL: {req.start_url}\n自然语言指令:\n{req.instruction}"
             response = await _invoke_llm_async(llm, [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
             token_usage = None
@@ -276,6 +287,11 @@ def create_case_generation_router(deps: CaseGenerationRouteDeps) -> APIRouter:
         default_group = (req.default_group or "导入用例").strip()
         default_start_url = (req.default_start_url or "").strip()
         try:
+            system_prompt = _load_prompt_preset(deps.prompts_dir(), "nl_import_system_prompt.txt")
+        except PromptPresetError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=503)
+
+        try:
             llm = create_chat_openai(
                 model=model_name,
                 api_key=api_key,
@@ -285,7 +301,6 @@ def create_case_generation_router(deps: CaseGenerationRouteDeps) -> APIRouter:
                 max_retries=1,
                 model_kwargs={"response_format": {"type": "json_object"}},
             )
-            system_prompt = _load_prompt_preset(deps.prompts_dir(), "nl_import_system_prompt.txt", "你是资深测试工程师。请把用户粘贴的自然语言测试用例批量转换为结构化 JSON。")
             user_prompt = f"默认分组: {default_group}\n默认起始URL: {default_start_url}\n自然语言用例内容:\n{text}"
             resp = await _invoke_llm_async(llm, [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
             token_usage = None

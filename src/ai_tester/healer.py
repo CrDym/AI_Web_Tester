@@ -100,7 +100,7 @@ from typing import Dict, Any, Optional
 from langchain.schema import HumanMessage, SystemMessage
 from .logger import logger
 from . import run_context
-from .llm_utils import create_chat_openai
+from .llm_utils import create_chat_openai, get_prompts_dir
 
 class SelfHealer:
     def __init__(self, model_name: str = None, temperature: float = 0.0, use_vision: bool = False, cache_dir: str = ".healer_cache"):
@@ -124,7 +124,7 @@ class SelfHealer:
             base_url=os.environ.get("OPENAI_API_BASE")
         )
 
-        prompt_path = os.path.join(os.path.dirname(__file__), 'prompts', 'healer_system_prompt.txt')
+        prompt_path = os.path.join(get_prompts_dir(), 'healer_system_prompt.txt')
         try:
             with open(prompt_path, 'r', encoding='utf-8') as f:
                 self.system_prompt = f.read().strip()

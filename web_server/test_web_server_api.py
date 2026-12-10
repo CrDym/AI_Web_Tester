@@ -648,3 +648,134 @@ def test_cleanup_runs_keeps_recent_and_trashes_rest(app_client):
     # 无 token 不可用
     res2 = client.post("/api/runs/cleanup", json={"keep": 5})
     assert res2.status_code == 401
+def test_nl2case_route_returns_503_when_prompt_missing(app_client):
+    """NL2Case 在提示词目录为空时返回 503，并在错误信息中带上文件名。"""
+    app_module, client, headers = app_client
+
+    res = client.post(
+        "/api/cases/generate",
+        headers=headers,
+        json={"name": "nl", "start_url": "https://example.test", "instruction": "点击登录"},
+    )
+
+    assert res.status_code == 503, res.text
+    assert "nl2case_system_prompt.txt" in res.text
+    assert list(Path(app_module.PROMPTS_DIR).iterdir()) == []
+
+
+def test_nl_import_preview_returns_503_when_prompt_missing(app_client):
+    """NL 导入预览在提示词目录为空时返回 503，并在错误信息中带上文件名。"""
+    app_module, client, headers = app_client
+
+    res = client.post(
+        "/api/cases/import_nl/preview",
+        headers=headers,
+        json={"text": "打开首页，点击登录"},
+    )
+
+    assert res.status_code == 503, res.text
+    assert "nl_import_system_prompt.txt" in res.text
+    assert list(Path(app_module.PROMPTS_DIR).iterdir()) == []
+
+
+def test_ai_fix_suggestion_reads_system_prompt_from_file(app_client, monkeypatch):
+    """AI 修复建议的 system 提示词来自提示词文件，而不是旧的内联文本。"""
+    app_module, _, _ = app_client
+    seen = {}
+    prompt_text = "这是测试用的 AI 修复提示词。"
+
+    class FakeLLM:
+        def __init__(self, **kwargs):
+            seen["kwargs"] = kwargs
+
+        def invoke(self, messages):
+            seen["messages"] = messages
+
+            class Resp:
+                content = json.dumps({"root_cause": "r", "explanation": "e", "suggestions": ["s"]})
+                response_metadata = {}
+
+            return Resp()
+
+    monkeypatch.setattr(app_module, "create_chat_openai", lambda **kwargs: FakeLLM(**kwargs))
+    (Path(app_module.PROMPTS_DIR) / "ai_fix_system_prompt.txt").write_text(prompt_text, encoding="utf-8")
+
+    suggestion = app_module._make_ai_fix_suggestion(
+        {"id": "run_1", "case_id": "case_1", "status": "failed", "logs": ["boom"]},
+        {"steps": [{"type": "click", "selector": "#a", "intent": "点击"}]},
+    )
+
+    assert suggestion["root_cause"] == "r"
+    system_messages = [m for m in seen["messages"] if m.__class__.__name__ == "SystemMessage"]
+    assert len(system_messages) == 1
+    assert system_messages[0].content == prompt_text
+    assert "资深自动化测试工程师" not in system_messages[0].content
+
+
+def test_ai_fix_suggestion_fails_when_prompt_missing(app_client, monkeypatch):
+    """AI 修复提示词文件缺失时抛出带文件名的错误，而不是静默降级。"""
+    app_module, _, _ = app_client
+    monkeypatch.setattr(app_module, "create_chat_openai", lambda **kwargs: pytest.fail("不应调用模型"))
+
+    with pytest.raises(Exception) as exc_info:
+        app_module._make_ai_fix_suggestion({"id": "run_1", "logs": []}, {"steps": []})
+
+    assert "ai_fix_system_prompt.txt" in str(exc_info.value)
+
+
+def test_get_prompts_dir_defaults_to_repo_prompts(monkeypatch):
+    """未设置 AI_TESTER_PROMPTS_DIR 时返回仓库内 src/ai_tester/prompts 的绝对路径。"""
+    from src.ai_tester.llm_utils import get_prompts_dir
+
+    monkeypatch.delenv("AI_TESTER_PROMPTS_DIR", raising=False)
+    repo_root = Path(__file__).resolve().parents[1]
+
+    result = get_prompts_dir()
+
+    assert os.path.isabs(result)
+    assert Path(result) == repo_root / "src" / "ai_tester" / "prompts"
+
+
+def test_get_prompts_dir_returns_absolute_for_set_variable(monkeypatch, tmp_path):
+    """设置了 AI_TESTER_PROMPTS_DIR（绝对路径）时原样返回绝对路径。"""
+    from src.ai_tester.llm_utils import get_prompts_dir
+
+    target = tmp_path / "custom_prompts"
+    target.mkdir()
+    monkeypatch.setenv("AI_TESTER_PROMPTS_DIR", str(target))
+
+    result = get_prompts_dir()
+
+    assert os.path.isabs(result)
+    assert Path(result) == target
+
+
+def test_get_prompts_dir_resolves_relative_to_cwd(monkeypatch, tmp_path):
+    """相对路径的 AI_TESTER_PROMPTS_DIR 以当前工作目录为基准解析。"""
+    from src.ai_tester.llm_utils import get_prompts_dir
+
+    workdir = tmp_path / "work"
+    (workdir / "relative_prompts").mkdir(parents=True)
+    monkeypatch.chdir(workdir)
+    monkeypatch.setenv("AI_TESTER_PROMPTS_DIR", "relative_prompts")
+
+    result = get_prompts_dir()
+
+    assert os.path.isabs(result)
+    assert Path(result) == (workdir / "relative_prompts").resolve()
+
+
+def test_healer_loads_prompt_from_configured_prompts_dir(monkeypatch, tmp_path):
+    """SelfHealer 从 AI_TESTER_PROMPTS_DIR 指向的目录读取 healer_system_prompt.txt。"""
+    import src.ai_tester.healer as healer_module
+
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
+    (prompts_dir / "healer_system_prompt.txt").write_text("测试用自愈提示词", encoding="utf-8")
+    monkeypatch.setenv("AI_TESTER_PROMPTS_DIR", str(prompts_dir))
+    monkeypatch.setenv("OPENAI_MODEL_NAME", "gpt-test")
+    monkeypatch.setattr(healer_module, "create_chat_openai", lambda **kwargs: object())
+
+    healer = healer_module.SelfHealer(cache_dir=str(tmp_path / "healer_cache"))
+
+    assert healer.system_prompt == "测试用自愈提示词"
