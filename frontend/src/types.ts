@@ -83,6 +83,8 @@ export interface RunDetail {
   ended_at?: number | null;
   duration_ms?: number | null;
   logs?: string[];
+  /** 每条日志的记录时间（毫秒时间戳）；0 表示未知。下标与 logs 一致 */
+  log_ts?: number[];
   screenshots?: Array<{ file: string; ts: number }>;
   heal_events?: HealEvent[];
   ai_fix_suggestion?: AIFixSuggestion;

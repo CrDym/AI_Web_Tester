@@ -60,6 +60,21 @@ def safe_run_id(run_id: str) -> str:
     return (run_id or "").strip().replace("/", "_").replace("\\", "_").replace("..", "_")
 
 
+def _append_log(run_meta: Optional[dict], message: str) -> None:
+    """追加一行日志，同时写入对应的毫秒时间戳，保证 logs 与 log_ts 等长。"""
+    if run_meta is None:
+        return
+    logs = run_meta.setdefault("logs", [])
+    ts = run_meta.setdefault("log_ts", [])
+    if not isinstance(ts, list):
+        ts = []
+        run_meta["log_ts"] = ts
+    logs.append(message)
+    while len(ts) < len(logs) - 1:
+        ts.append(0)  # 0 = 时间未知，保持两个列表下标一致
+    ts.append(int(time.time() * 1000))
+
+
 async def terminate_process(process: asyncio.subprocess.Process, timeout: int = 5) -> None:
     if process.returncode is not None:
         return
@@ -120,7 +135,7 @@ async def stop_active_run(run_id: str, run_meta_path: Callable[[str], str]) -> T
         if run_meta.get("started_at"):
             run_meta["duration_ms"] = (run_meta["ended_at"] - run_meta["started_at"]) * 1000
         run_meta["failure_reason"] = {"category": "cancelled", "message": "用户手动停止运行"}
-        run_meta.setdefault("logs", []).append("🛑 用户手动停止运行")
+        _append_log(run_meta, "🛑 用户手动停止运行")
         try:
             with open(run_meta_path(safe_id), "w", encoding="utf-8") as f:
                 json.dump(run_meta, f, ensure_ascii=False, indent=2)
@@ -237,6 +252,7 @@ async def start_run(
         "duration_ms": None,
         "failure_reason": None,
         "logs": [],
+        "log_ts": [],
         "screenshots": [],
         "heal_events": [],
         "token_usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
@@ -374,7 +390,7 @@ async def run_pytest_worker(
 
                 await _send({"type": "log", "message": decoded_line})
                 if run_meta is not None:
-                    run_meta["logs"].append(decoded_line)
+                    _append_log(run_meta, decoded_line)
 
             if timed_out and process.returncode is None:
                 await terminate_process(process)
@@ -396,7 +412,7 @@ async def run_pytest_worker(
                 if run_meta.get("started_at"):
                     run_meta["duration_ms"] = (run_meta["ended_at"] - run_meta["started_at"]) * 1000
                 if timed_out:
-                    run_meta.setdefault("logs", []).append(f"⏱️ 运行超过 {DEFAULT_RUN_TIMEOUT_SECONDS} 秒，已自动停止。")
+                    _append_log(run_meta, f"⏱️ 运行超过 {DEFAULT_RUN_TIMEOUT_SECONDS} 秒，已自动停止。")
                     run_meta["failure_reason"] = {"category": "timeout", "message": f"运行超过 {DEFAULT_RUN_TIMEOUT_SECONDS} 秒"}
                 elif process.returncode != 0:
                     run_meta["failure_reason"] = deps.infer_failure_reason(run_meta.get("logs") or [])
@@ -418,7 +434,7 @@ async def run_pytest_worker(
                 if run_meta.get("started_at"):
                     run_meta["duration_ms"] = (run_meta["ended_at"] - run_meta["started_at"]) * 1000
                 run_meta["failure_reason"] = {"category": "cancelled", "message": "排队中被取消"}
-                run_meta.setdefault("logs", []).append("🛑 排队中被取消")
+                _append_log(run_meta, "🛑 排队中被取消")
             try:
                 with open(deps.run_meta_path(session_id), "w", encoding="utf-8") as f:
                     json.dump(run_meta, f, ensure_ascii=False, indent=2) if run_meta is not None else None
@@ -445,7 +461,7 @@ async def run_pytest_worker(
                 run_meta["ended_at"] = int(time.time())
                 if run_meta.get("started_at"):
                     run_meta["duration_ms"] = (run_meta["ended_at"] - run_meta["started_at"]) * 1000
-                run_meta["logs"].append(f"❌ 执行异常: {str(e)}")
+                _append_log(run_meta, f"❌ 执行异常: {str(e)}")
                 run_meta["failure_reason"] = {"category": "exception", "message": str(e)}
                 try:
                     token_path = os.path.join(deps.run_dir(session_id), "token_usage.json")

@@ -309,3 +309,90 @@ def test_run_pytest_worker_stopped_not_overwritten(tmp_path, monkeypatch):
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     assert meta["status"] == RUN_STATUS_STOPPED
     runner.active_sessions.pop(session_id, None)
+
+
+# ---------- 日志与 log_ts 对齐 ----------
+
+def test_append_log_keeps_logs_and_log_ts_aligned():
+    """_append_log 在 log_ts 缺失或偏短时补齐，保证与 logs 等长且时间戳为毫秒整数。"""
+    from web_server.runner import _append_log
+
+    meta = {"logs": ["old"]}
+    _append_log(meta, "first")
+    assert meta["logs"] == ["old", "first"]
+    assert len(meta["log_ts"]) == len(meta["logs"])
+    # 历史日志没有时间：补 0；新行是当前毫秒时间戳
+    assert meta["log_ts"][0] == 0
+    assert isinstance(meta["log_ts"][1], int) and meta["log_ts"][1] > 0
+
+    meta_short = {"logs": ["a", "b"], "log_ts": [1]}
+    _append_log(meta_short, "c")
+    assert meta_short["logs"] == ["a", "b", "c"]
+    assert meta_short["log_ts"][:2] == [1, 0]
+    assert len(meta_short["log_ts"]) == 3
+
+    # run_meta 为 None 时安全返回
+    _append_log(None, "ignored")
+
+
+class _LinesProcess:
+    """按顺序吐出行后正常结束的子进程替身。"""
+
+    def __init__(self, lines):
+        self.returncode = None
+        self._lines = list(lines)
+        self.stdout = self
+        self.terminated = False
+
+    async def readline(self):
+        if self._lines:
+            return self._lines.pop(0)
+        return b""
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        self.terminated = True
+
+    async def wait(self):
+        self.returncode = 0
+        return 0
+
+
+def test_run_pytest_worker_writes_log_ts_matching_logs(tmp_path, monkeypatch):
+    """真实 worker 流程结束后，meta.json 中的 log_ts 与 logs 长度一致且均为非负整数。"""
+    from web_server.runner import run_pytest_worker
+
+    monkeypatch.setattr(runner, "DEFAULT_RUN_TIMEOUT_SECONDS", 30)
+
+    session_id = "run_log_ts"
+    meta_dir = tmp_path / session_id
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    runner.active_runs[session_id] = {
+        "id": session_id,
+        "status": RUN_STATUS_PENDING,
+        "started_at": int(time.time()),
+        "logs": [],
+        "screenshots": [],
+    }
+    runner.active_sessions[session_id] = object()
+
+    proc = _LinesProcess([b"step one ok\n", b"step two ok\n"])
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    deps = _make_runner_deps(tmp_path, monkeypatch)
+    asyncio.run(run_pytest_worker(deps, session_id, str(tmp_path / "fake_script.py"), wait_for_ws=False))
+
+    meta_path = tmp_path / session_id / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert meta["status"] == "completed"
+    assert meta["logs"] == ["step one ok", "step two ok"]
+    assert isinstance(meta["log_ts"], list)
+    assert len(meta["log_ts"]) == len(meta["logs"])
+    assert all(isinstance(v, int) and v >= 0 for v in meta["log_ts"])
+    runner.active_sessions.pop(session_id, None)

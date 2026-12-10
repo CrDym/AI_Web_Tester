@@ -648,6 +648,49 @@ def test_cleanup_runs_keeps_recent_and_trashes_rest(app_client):
     # 无 token 不可用
     res2 = client.post("/api/runs/cleanup", json={"keep": 5})
     assert res2.status_code == 401
+
+
+def test_migrate_run_meta_adds_log_ts_for_legacy_logs(app_client, tmp_path):
+    """旧 meta 只有 logs：补齐等长的 log_ts 零值，并因 changed=True 重写文件。"""
+    app_module, _, _ = app_client
+    meta_path = tmp_path / "legacy_meta.json"
+    meta_path.write_text(
+        json.dumps({"id": "run_legacy", "logs": ["a", "b", "c"]}),
+        encoding="utf-8",
+    )
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+
+    migrated = app_module._migrate_run_meta(meta, str(meta_path))
+
+    assert migrated["logs"] == ["a", "b", "c"]
+    assert migrated["log_ts"] == [0, 0, 0]
+    on_disk = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert on_disk["log_ts"] == [0, 0, 0]
+
+
+def test_migrate_run_meta_aligns_log_ts_length(app_client):
+    """log_ts 比 logs 短则补零，比 logs 长则截断到相同长度。"""
+    app_module, _, _ = app_client
+
+    shorter = app_module._migrate_run_meta({"logs": ["a", "b", "c"], "log_ts": [10]})
+    assert shorter["logs"] == ["a", "b", "c"]
+    assert shorter["log_ts"] == [10, 0, 0]
+
+    longer = app_module._migrate_run_meta({"logs": ["a", "b"], "log_ts": [10, 20, 30, 40]})
+    assert longer["logs"] == ["a", "b"]
+    assert longer["log_ts"] == [10, 20]
+
+
+def test_migrate_run_meta_empty_meta_keeps_both_lists_empty(app_client):
+    """空 meta 迁移后 logs 与 log_ts 都是空列表。"""
+    app_module, _, _ = app_client
+
+    migrated = app_module._migrate_run_meta({})
+
+    assert migrated["logs"] == []
+    assert migrated["log_ts"] == []
+
+
 def test_nl2case_route_returns_503_when_prompt_missing(app_client):
     """NL2Case 在提示词目录为空时返回 503，并在错误信息中带上文件名。"""
     app_module, client, headers = app_client

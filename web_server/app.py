@@ -381,6 +381,17 @@ def _migrate_run_meta(meta: Any, meta_path: Optional[str] = None) -> Dict[str, A
     if "logs" not in meta or not isinstance(meta.get("logs"), list):
         meta["logs"] = []
         changed = True
+    logs_list = meta.get("logs") or []
+    log_ts = meta.get("log_ts")
+    if not isinstance(log_ts, list):
+        meta["log_ts"] = [0] * len(logs_list)
+        changed = True
+    elif len(log_ts) != len(logs_list):
+        if len(log_ts) < len(logs_list):
+            meta["log_ts"] = list(log_ts) + [0] * (len(logs_list) - len(log_ts))
+        else:
+            meta["log_ts"] = list(log_ts[:len(logs_list)])
+        changed = True
     if "screenshots" not in meta or not isinstance(meta.get("screenshots"), list):
         meta["screenshots"] = []
         changed = True
