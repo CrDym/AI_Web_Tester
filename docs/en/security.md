@@ -59,4 +59,4 @@ For shared environments, set:
 AI_TESTER_RECORDER_TOKEN=your-secret
 ```
 
-Chrome extension sync must include the matching token or the backend rejects the write.
+Chrome extension sync must include the matching token or the backend rejects the write. Enter the same value in the recorder popup's "同步密码" (sync password) field; the extension stores it locally in the browser and sends it on every sync. If the field is empty or wrong, the popup explains why and falls back to downloading the JSON; after correcting it, click "停止并同步" (stop and sync) again to retry.

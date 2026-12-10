@@ -40,7 +40,7 @@ OPENAI_MODEL_NAME=gpt-4o-mini
 | `AI_TESTER_DB_PATH` | `/tmp/ai-web-tester/tester.db` | 覆盖 SQLite 数据库路径，适合测试、CI 或多环境隔离 |
 | `AI_TESTER_PROMPTS_DIR` | `/tmp/ai-web-tester/prompts` | 覆盖提示词目录，避免测试改写真正提示词文件 |
 | `AI_TESTER_RUN_TIMEOUT_SECONDS` | `1800` | 单用例运行超时时间 |
-| `AI_TESTER_RECORDER_TOKEN` | `recorder-secret` | Chrome 录制器同步接口的可选 token |
+| `AI_TESTER_RECORDER_TOKEN` | `recorder-secret` | Chrome 录制器同步接口的可选 token；设置后需在录制器弹窗的“同步密码”框填写同一个值 |
 | `AI_TESTER_CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | 允许的 CORS 来源，逗号分隔 |
 | `AI_TESTER_STORAGE_STATE_PATH` | `tests/suite_history/<suite_run_id>/storage_state.json` | 套件共享登录态 |
 | `AI_TESTER_RUN_DIR` | `logs/runs/20260415_120000/` | pytest 插件报告与截图输出目录 |

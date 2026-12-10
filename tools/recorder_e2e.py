@@ -19,8 +19,12 @@
   RECORDER_HEADLESS=1        无头模式（MV3 service worker 在 --headless=new 下可能不注册，会自动回退有头）
   RECORDER_HEADLESS=0        有头模式（默认）
   兼容旧名 RECORDER_E2E_HEADLESS，同语义。
+  RECORDER_TOKEN_SCENARIO=1  额外验证「同步密码」：后端启用 AI_TESTER_RECORDER_TOKEN 后，
+                             弹窗不填密码 → 同步被拒(401)并降级下载 JSON；填对密码 → 同步成功。
+                             密码只写入临时沙箱里扩展副本的 popup.js，核验结束随临时目录删除。
 
 运行：venv/bin/python tools/recorder_e2e.py
+      RECORDER_TOKEN_SCENARIO=1 venv/bin/python tools/recorder_e2e.py
 """
 import json
 import os
@@ -63,6 +67,10 @@ def _headless_flag() -> bool:
         if key in os.environ:
             return os.environ[key] == "1"
     return False  # 默认有头，与历史 RECORDER_HEADLESS 语义一致
+
+
+def _token_scenario_enabled() -> bool:
+    return os.environ.get("RECORDER_TOKEN_SCENARIO") == "1"
 
 
 def _start_proc(cmd: List[str], cwd: Path, env: Dict[str, str], log_path: Path) -> subprocess.Popen:
@@ -198,6 +206,10 @@ def assert_fixture_replayed() -> None:
 
 # ---------------- 扩展准备（复制 + 仅改两个目的字面量） ----------------
 
+# 同步密码场景用的测试密码（仅用于临时沙箱里的后端环境变量，不涉及真实配置）
+TOKEN_SCENARIO_TOKEN = "rec-e2e-secret-token"
+
+
 def prepare_extension(dst: Path, backend_url: str, console_url: str) -> None:
     """复制未打包扩展到 temp，仅替换 popup.js 中 API_BASE 与 CONSOLE_URL 两个目的字面量。"""
     shutil.copytree(EXT_SRC, dst)
@@ -207,6 +219,41 @@ def prepare_extension(dst: Path, backend_url: str, console_url: str) -> None:
     text = text.replace("http://127.0.0.1:5173/", console_url if console_url.endswith("/") else console_url + "/")
     popup_js.write_text(text, encoding="utf-8")
 
+
+def _extension_file_ids(ext_path: Path) -> Dict[str, bool]:
+    """检查扩展副本里清单引用的文件是否齐全（对应「插件缺文件」回归）。"""
+    manifest = json.loads((ext_path / "manifest.json").read_text(encoding="utf-8"))
+    refs = set()
+    for cs in manifest.get("content_scripts", []):
+        refs.update(cs.get("js", []))
+        refs.update(cs.get("css", []))
+    refs.add(manifest["action"]["default_popup"])
+    refs.add(manifest["background"]["service_worker"])
+    for icon in manifest["action"].get("default_icon", {}).values():
+        refs.add(icon)
+    return {rel: (ext_path / rel).is_file() for rel in sorted(refs)}
+
+
+def _assert_extension_files(ext_path: Path) -> None:
+    """断言扩展副本里清单引用的文件都齐全（对应「插件缺文件」回归）。"""
+    missing = [rel for rel, ok in _extension_file_ids(ext_path).items() if not ok]
+    assert not missing, f"扩展缺文件（清单引用但不存在）: {missing}"
+
+
+def set_recorder_token(popup_page, token: Optional[str]) -> None:
+    """像真实用户一样在弹窗的同步密码框里输入（None/空串 = 不填）。
+
+    直接对真实 DOM 赋值并派发 change 事件，不经任何注入脚本。
+    """
+    value = "" if token is None else token
+    popup_page.eval_on_selector(
+        "#recorder-token-input",
+        """el => {
+            el.value = """ + json.dumps(value) + """;
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true}));
+        }""",
+    )
 
 def launch_ext_context(p, profile_dir: Path, ext_path: Path, headless: bool):
     args = [f"--disable-extensions-except={ext_path}", f"--load-extension={ext_path}"]
@@ -295,6 +342,7 @@ def run() -> int:
         # 不复制 .env：temp 内无 .env → _load_env 为 no-op，避免读入真实凭据
         # 复制扩展并仅改两个目的字面量
         prepare_extension(ext_path, backend_url=backend_url, console_url=frontend_url)
+        _assert_extension_files(ext_path)
 
         common_env = {
             "OPENAI_API_KEY": "",                    # 禁用外部 AI
@@ -305,6 +353,9 @@ def run() -> int:
             "AI_TESTER_WS_PORT": str(backend_port),
             "AI_TESTER_CORS_ORIGINS": frontend_url,
         }
+        if _token_scenario_enabled():
+            # 场景：后端启用同步密码 → 验证弹窗「不填被拒 / 填对成功」
+            common_env["AI_TESTER_RECORDER_TOKEN"] = TOKEN_SCENARIO_TOKEN
         backend_env = os.environ.copy()
         backend_env.update(common_env)
         backend_env["PYTHONPATH"] = os.pathsep.join(
@@ -360,6 +411,7 @@ def run() -> int:
                     popup_page.goto(f"chrome-extension://{ext_id}/popup/popup.html",
                                     wait_until="domcontentloaded")
                     popup_page.wait_for_selector("#start-btn", timeout=5000)
+                    popup_page.wait_for_selector("#recorder-token-input", timeout=5000)
 
                     popup_page.click("#start-btn")
                     # popup CSP 禁用 unsafe-eval → 不能用 wait_for_function，改 CPP 轮询
@@ -374,6 +426,20 @@ def run() -> int:
                     fixture_page.keyboard.type("admin", delay=50)
                     time.sleep(1.2)  # 等 input 防抖(650ms) 落账
 
+                    if _token_scenario_enabled():
+                        # (a) 不填同步密码 → 后端 401，弹窗给出密码提示并降级下载 JSON
+                        set_recorder_token(popup_page, None)
+                        popup_page.click("#stop-btn")
+                        _poll_text(popup_page, "#sync-status", contains="同步密码缺失或不正确", timeout=15000)
+                        status_text = popup_page.eval_on_selector("#sync-status", "el => el.textContent") or ""
+                        assert "同步失败" in status_text, "未填密码时应提示同步失败"
+                        rejected_cases = api.get("/api/cases")
+                        assert not rejected_cases, f"未填密码被拒后不应建用例，实际: {rejected_cases}"
+                    else:
+                        set_recorder_token(popup_page, None)  # 默认场景：密码框留空即可同步
+
+                    # (b) 填对密码（默认场景为空）→ 同步成功
+                    set_recorder_token(popup_page, TOKEN_SCENARIO_TOKEN if _token_scenario_enabled() else None)
                     popup_page.click("#stop-btn")
                     _poll_text(popup_page, "#sync-status", contains="同步成功", timeout=15000)
                 finally:

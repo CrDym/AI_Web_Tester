@@ -40,7 +40,7 @@ You can also configure these values from the Web Console Settings page. The serv
 | `AI_TESTER_DB_PATH` | `/tmp/ai-web-tester/tester.db` | Override SQLite DB path for tests/CI/isolation |
 | `AI_TESTER_PROMPTS_DIR` | `/tmp/ai-web-tester/prompts` | Override prompts directory |
 | `AI_TESTER_RUN_TIMEOUT_SECONDS` | `1800` | Single-run timeout |
-| `AI_TESTER_RECORDER_TOKEN` | `recorder-secret` | Optional token for Chrome recorder sync |
+| `AI_TESTER_RECORDER_TOKEN` | `recorder-secret` | Optional token for Chrome recorder sync; when set, enter the same value in the recorder popup's sync password field |
 | `AI_TESTER_CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Allowed CORS origins |
 | `AI_TESTER_STORAGE_STATE_PATH` | `tests/suite_history/<suite_run_id>/storage_state.json` | Shared suite login state |
 | `AI_TESTER_RUN_DIR` | `logs/runs/20260415_120000/` | pytest report/screenshot output |

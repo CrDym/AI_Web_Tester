@@ -289,6 +289,48 @@ body.dark .header {
   color: var(--blue);
 }
 
+.token-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.token-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted-strong);
+  line-height: 1.2;
+}
+
+.token-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.token-input::placeholder {
+  color: var(--muted);
+}
+
+.token-input:hover {
+  border-color: var(--border-strong);
+}
+
+.token-input:focus {
+  outline: none;
+  border-color: rgba(15, 159, 114, 0.45);
+  box-shadow: 0 0 0 3px var(--green-soft);
+}
+
 .buttons {
   display: grid;
   gap: 9px;

@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const CONSOLE_URL = 'http://127.0.0.1:5173/';
     const API_BASE = 'http://127.0.0.1:8000';
     const THEME_STORAGE_KEY = 'solo_recorder_theme';
+    const TOKEN_STORAGE_KEY = 'solo_recorder_token';
     const THEME_OPTIONS = ['auto', 'light', 'dark'];
     const THEME_LABELS = {
         auto: '跟随系统',
@@ -11,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const themePill = document.getElementById('theme-pill');
+    const tokenInput = document.getElementById('recorder-token-input');
     let themeMode = 'auto';
     let systemDarkQuery = null;
 
@@ -67,6 +69,40 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function persistToken(token) {
+        try {
+            if (chrome && chrome.storage && chrome.storage.local) {
+                chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: token });
+                return;
+            }
+        } catch (e) {}
+
+        try {
+            window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+        } catch (e) {}
+    }
+
+    function loadTokenPreference() {
+        if (!tokenInput) return;
+
+        try {
+            if (chrome && chrome.storage && chrome.storage.local) {
+                chrome.storage.local.get(TOKEN_STORAGE_KEY, (result) => {
+                    const saved = result && result[TOKEN_STORAGE_KEY];
+                    tokenInput.value = typeof saved === 'string' ? saved : '';
+                });
+                return;
+            }
+        } catch (e) {}
+
+        try {
+            const saved = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+            tokenInput.value = saved || '';
+        } catch (e) {
+            tokenInput.value = '';
+        }
+    }
+
     try {
         if (window.matchMedia) {
             systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -75,6 +111,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     } catch (e) {}
     loadThemePreference();
+    loadTokenPreference();
+
+    if (tokenInput) {
+        tokenInput.addEventListener('change', () => {
+            persistToken(tokenInput.value.trim());
+        });
+    }
 
     if (themePill) {
         themePill.addEventListener('click', () => {
@@ -126,11 +169,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 stopBtn.disabled = false;
                 clearBtn.disabled = true;
             } else {
-                statusText.textContent = '系统就绪';
+                // 已停止录制但后台仍留有录制动作：允许再次「停止并同步」，
+                // 否则同步失败（如密码填错、后端未启动）后用户无法重试
+                const canResync = !!(res && res.actionCount > 0);
+                statusText.textContent = canResync ? '待同步' : '系统就绪';
                 statusText.className = '';
                 statusDot.className = 'dot';
                 startBtn.disabled = false;
-                stopBtn.disabled = true;
+                stopBtn.disabled = !canResync;
                 clearBtn.disabled = false;
             }
             actionCount.textContent = res ? res.actionCount : 0;
@@ -181,13 +227,21 @@ document.addEventListener('DOMContentLoaded', () => {
         updateUI();
 
         try {
+            const headers = {
+                'Content-Type': 'application/json'
+            };
+            const recorderToken = tokenInput ? tokenInput.value.trim() : '';
+            if (recorderToken) headers['X-Recorder-Token'] = recorderToken;
+
             const response = await fetch(`${API_BASE}/api/recorder/cases`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
+                headers,
                 body: JSON.stringify(payload)
             });
+
+            if (response.status === 401) {
+                throw new Error('同步被拒绝：同步密码缺失或不正确，请在弹窗中填写正确的同步密码后重试。');
+            }
 
             if (!response.ok) {
                 const serverMessage = await getServerErrorMessage(response);
@@ -207,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
             downloadRecordedCase(payload);
             const message = e instanceof Error ? e.message : String(e);
             setSyncStatus(`同步失败，已下载 JSON。原因：${message}`, 'error');
-            alert(`同步失败，已自动下载 JSON 文件。\n\n常见原因：本地后端未启动、端口不是 8000、或用例字段校验失败。\n\n错误：${message}`);
+            alert(`同步失败，已自动下载 JSON 文件。\n\n常见原因：本地后端未启动、端口不是 8000、后端启用了同步密码但弹窗里未填写或填错、或用例字段校验失败。\n\n错误：${message}`);
         } finally {
             isSyncing = false;
             updateUI();
