@@ -16,6 +16,8 @@ eggs/
 .eggs/
 lib/
 lib64/
+# 录制插件依赖的截图库（manifest.json 引用），需要入库
+!extension/lib/
 parts/
 sdist/
 var/
