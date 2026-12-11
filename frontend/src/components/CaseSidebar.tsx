@@ -561,7 +561,7 @@ export default function CaseSidebar({
                             {selectedRunIdSet.has(r.id) && <Check className="w-3 h-3 text-white" />}
                           </button>
                         )}
-                        <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${r.status === 'completed' ? 'bg-emerald-500' : r.status === 'failed' ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                        <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${r.status === 'completed' ? (r.passed_via_heal ? 'bg-amber-400' : 'bg-emerald-500') : r.status === 'failed' ? 'bg-rose-500' : 'bg-amber-500'}`} title={r.passed_via_heal ? '通过，但依赖自愈' : undefined} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2 min-w-0">
                             <div className="font-mono text-[12px] leading-5 text-zinc-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
@@ -591,6 +591,14 @@ export default function CaseSidebar({
                             {r.status === 'failed' && r.failure_reason?.category && (
                               <span className={`shrink min-w-0 max-w-[120px] truncate text-[10px] leading-4 px-1.5 py-0.5 rounded-full border font-medium ${getFailureSeverityClass(r.failure_reason.severity)}`} title={r.failure_reason.message || r.failure_reason.category}>
                                 {getFailureLabel(r.failure_reason)}
+                              </span>
+                            )}
+                            {r.status === 'completed' && r.passed_via_heal && (
+                              <span
+                                className="shrink-0 text-[10px] leading-4 px-1.5 py-0.5 rounded-full border font-medium border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                                title="通过，但有步骤靠自愈完成：用例可能与页面已脱节"
+                              >
+                                自愈通过
                               </span>
                             )}
                             {durationText && (

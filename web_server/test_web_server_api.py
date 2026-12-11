@@ -877,6 +877,61 @@ def test_extract_token_usage_tolerates_bad_values():
     assert extract_token_usage(Fake()) is None
 
 
+def test_migrate_run_meta_backfills_passed_via_heal(app_client):
+    """旧记录没有该字段时，按同样规则从 heal_events 回推。"""
+    app_module, _client, _headers = app_client
+    meta = {
+        "status": "completed",
+        "logs": [],
+        "heal_events": [{"success": True}],
+    }
+
+    migrated = app_module._migrate_run_meta(meta)
+
+    assert migrated["passed_via_heal"] is True
+
+
+def test_migrate_run_meta_passed_via_heal_false_for_clean_or_failed(app_client):
+    app_module, _client, _headers = app_client
+
+    clean = app_module._migrate_run_meta({"status": "completed", "logs": [], "heal_events": []})
+    assert clean["passed_via_heal"] is False
+
+    failed = app_module._migrate_run_meta(
+        {"status": "failed", "logs": ["boom"], "heal_events": [{"success": True}]}
+    )
+    assert failed["passed_via_heal"] is False
+
+
+def test_runs_list_exposes_passed_via_heal(app_client, tmp_path):
+    """历史列表带上该标记与自愈次数，列表即可提示“靠自愈通过”。"""
+    app_module, client, headers = app_client
+
+    run_id = "run_list_flag"
+    run_dir = Path(app_module.RUNS_DIR) / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "meta.json").write_text(
+        json.dumps(
+            {
+                "id": run_id,
+                "case_id": "case_x",
+                "status": "completed",
+                "started_at": 1,
+                "logs": [],
+                "heal_events": [{"success": True}],
+                "passed_via_heal": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    res = client.get("/api/runs", headers=headers)
+    assert res.status_code == 200, res.text
+    row = next(r for r in res.json() if r["id"] == run_id)
+    assert row["passed_via_heal"] is True
+    assert row["heal_count"] == 1
+
+
 def test_get_environments_does_not_rewrite_a_normal_file(app_client):
     """GET 只读：内容已规范时不应改动文件（mtime 与内容都不变）。"""
     app_module, client, headers = app_client

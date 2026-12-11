@@ -398,6 +398,16 @@ def _migrate_run_meta(meta: Any, meta_path: Optional[str] = None) -> Dict[str, A
     if "heal_events" not in meta or not isinstance(meta.get("heal_events"), list):
         meta["heal_events"] = []
         changed = True
+    if "passed_via_heal" not in meta:
+        # 旧记录：按同样规则回推，避免历史数据缺字段
+        meta["passed_via_heal"] = bool(
+            meta.get("status") == "completed"
+            and any(
+                isinstance(evt, dict) and evt.get("success")
+                for evt in (meta.get("heal_events") or [])
+            )
+        )
+        changed = True
     if "failure_reason" not in meta:
         meta["failure_reason"] = _infer_failure_reason(meta.get("logs") or []) if meta.get("status") == "failed" else None
         changed = True
@@ -502,6 +512,9 @@ def _list_runs(case_id: Optional[str] = None) -> List[Dict[str, Any]]:
             "duration_ms": meta.get("duration_ms"),
             "token_usage": meta.get("token_usage") or {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
             "failure_reason": meta.get("failure_reason"),
+            # 让历史列表也能标注“靠自愈才通过”，无需再拉详情
+            "passed_via_heal": bool(meta.get("passed_via_heal")),
+            "heal_count": len(meta.get("heal_events") or []),
         })
     runs.sort(key=lambda x: x.get("started_at") or 0, reverse=True)
     return runs

@@ -255,6 +255,9 @@ async def start_run(
         "log_ts": [],
         "screenshots": [],
         "heal_events": [],
+        # 本次运行是否有步骤靠自愈才通过。True 表示用例与页面可能已脱节，
+        # 不改变 status（下游汇总/判定语义保持稳定），仅作为可信度标注向上层暴露。
+        "passed_via_heal": False,
         "token_usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
     }
     active_runs[run_id] = meta
@@ -408,6 +411,15 @@ async def run_pytest_worker(
                 pass
             if run_meta is not None:
                 run_meta["status"] = final_status
+                # 只有“靠自愈才跑完”才值得警惕：通过 + 存在成功的自愈事件。
+                # 失败/timeout 的用例已经有更明确的 failure_reason，无需重复标注。
+                run_meta["passed_via_heal"] = bool(
+                    final_status == RUN_STATUS_COMPLETED
+                    and any(
+                        isinstance(evt, dict) and evt.get("success")
+                        for evt in (run_meta.get("heal_events") or [])
+                    )
+                )
                 run_meta["ended_at"] = int(time.time())
                 if run_meta.get("started_at"):
                     run_meta["duration_ms"] = (run_meta["ended_at"] - run_meta["started_at"]) * 1000

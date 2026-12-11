@@ -46,6 +46,9 @@ export interface RunSummary {
   started_at?: number;
   ended_at?: number | null;
   duration_ms?: number | null;
+  heal_count?: number;
+  /** 通过但有步骤靠自愈完成：用例与页面可能已脱节 */
+  passed_via_heal?: boolean;
   token_usage?: TokenUsage;
   failure_reason?: FailureReason | null;
 }
@@ -87,6 +90,8 @@ export interface RunDetail {
   log_ts?: number[];
   screenshots?: Array<{ file: string; ts: number }>;
   heal_events?: HealEvent[];
+  /** 通过，但有步骤是靠自愈才通过的：说明用例与页面可能已脱节 */
+  passed_via_heal?: boolean;
   ai_fix_suggestion?: AIFixSuggestion;
   token_usage?: TokenUsage;
   token_summary?: TokenSummary;
@@ -117,6 +122,7 @@ export interface SuiteRunItem {
   status: string;
   duration_ms?: number | null;
   heal_count?: number;
+  passed_via_heal?: boolean;
   token_usage?: TokenUsage;
 }
 

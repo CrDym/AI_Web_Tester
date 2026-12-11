@@ -396,3 +396,98 @@ def test_run_pytest_worker_writes_log_ts_matching_logs(tmp_path, monkeypatch):
     assert len(meta["log_ts"]) == len(meta["logs"])
     assert all(isinstance(v, int) and v >= 0 for v in meta["log_ts"])
     runner.active_sessions.pop(session_id, None)
+
+
+def _seed_run(session_id, heal_events=None):
+    runner.active_runs[session_id] = {
+        "id": session_id,
+        "status": RUN_STATUS_PENDING,
+        "started_at": int(time.time()),
+        "logs": [],
+        "screenshots": [],
+        "heal_events": list(heal_events or []),
+    }
+    runner.active_sessions[session_id] = object()
+
+
+def _run_with(monkeypatch, tmp_path, session_id, lines):
+    from web_server.runner import run_pytest_worker
+
+    monkeypatch.setattr(runner, "DEFAULT_RUN_TIMEOUT_SECONDS", 30)
+    proc = _LinesProcess(list(lines))
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+    deps = _make_runner_deps(tmp_path, monkeypatch)
+    asyncio.run(run_pytest_worker(deps, session_id, str(tmp_path / "fake_script.py"), wait_for_ws=False))
+    runner.active_sessions.pop(session_id, None)
+    return json.loads((tmp_path / session_id / "meta.json").read_text(encoding="utf-8"))
+
+
+def test_passed_via_heal_true_when_completed_and_a_heal_succeeded(tmp_path, monkeypatch):
+    """通过但存在成功的自愈事件 -> passed_via_heal 为 True，status 仍是 completed。"""
+    session_id = "run_healed_pass"
+    _seed_run(session_id, [{"success": True, "new_selector": "#login"}])
+
+    meta = _run_with(monkeypatch, tmp_path, session_id, [b"ok\n"])
+
+    assert meta["status"] == "completed"
+    assert meta["passed_via_heal"] is True
+
+
+def test_passed_via_heal_false_when_all_selectors_hit(tmp_path, monkeypatch):
+    """没有任何自愈事件 -> 纯净通过，passed_via_heal 为 False。"""
+    session_id = "run_clean_pass"
+    _seed_run(session_id, [])
+
+    meta = _run_with(monkeypatch, tmp_path, session_id, [b"ok\n"])
+
+    assert meta["status"] == "completed"
+    assert meta["passed_via_heal"] is False
+
+
+def test_passed_via_heal_false_for_failed_run_even_with_heal(tmp_path, monkeypatch):
+    """失败已有更明确的失败原因，不重复标注为“靠自愈通过”。"""
+    session_id = "run_heal_then_fail"
+    _seed_run(session_id, [{"success": True}])
+
+    proc_lines = [b"boom\n"]
+
+    def fake_run():
+        return None
+
+    monkeypatch.setattr(runner, "DEFAULT_RUN_TIMEOUT_SECONDS", 30)
+    proc = _LinesProcess(proc_lines)
+
+    async def fake_create_subprocess_exec(*a, **k):
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    # 让子进程以非 0 退出，模拟失败
+    async def wait_nonzero():
+        proc.returncode = 1
+        return 1
+
+    proc.wait = wait_nonzero
+
+    deps = _make_runner_deps(tmp_path, monkeypatch)
+    asyncio.run(runner.run_pytest_worker(deps, session_id, str(tmp_path / "fake_script.py"), wait_for_ws=False))
+    runner.active_sessions.pop(session_id, None)
+
+    meta = json.loads((tmp_path / session_id / "meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "failed"
+    assert meta["passed_via_heal"] is False
+
+
+def test_passed_via_heal_ignores_failed_heal_events(tmp_path, monkeypatch):
+    """自愈事件全是失败的，但用例最终通过（说明后来 selector 又命中了）-> 不算靠自愈通过。"""
+    session_id = "run_failed_heal_then_pass"
+    _seed_run(session_id, [{"success": False, "reason": "no match"}])
+
+    meta = _run_with(monkeypatch, tmp_path, session_id, [b"ok\n"])
+
+    assert meta["status"] == "completed"
+    assert meta["passed_via_heal"] is False
