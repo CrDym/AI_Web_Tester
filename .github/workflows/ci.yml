@@ -9,17 +9,16 @@ on:
 jobs:
   backend:
     name: Backend tests
-    runs-on: ubuntu-22.04  # python 3.8 在 ubuntu-latest(24.04) 不可用
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.8"
+          python-version: "3.12"
       - name: Install dependencies
         run: pip install -r web_server/requirements.txt
       - name: Install Playwright browser
         run: |
-          pip install playwright
           playwright install chromium --with-deps
       - name: Run backend tests
         run: pytest web_server -q
