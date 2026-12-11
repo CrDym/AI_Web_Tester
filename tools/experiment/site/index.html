@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>员工管理（实验靶场）</title>
+<style>
+  :root { --line: #d8dde3; --fg: #1f2328; --muted: #6b7280; --accent: #1976d2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--fg); background: #f4f6f8; }
+  .wrap { max-width: 860px; margin: 40px auto; padding: 0 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+  label { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
+  input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; color: var(--fg); }
+  textarea { resize: vertical; min-height: 72px; }
+  .actions { margin-top: 20px; display: flex; gap: 10px; align-items: center; }
+  button, .btn { padding: 9px 18px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  th { color: var(--muted); font-weight: 600; }
+  a { color: var(--accent); }
+  .msg { margin-top: 14px; font-size: 13px; }
+  .msg.ok { color: #1a7f37; }
+  .msg.err { color: #c62828; }
+  .hidden { display: none; }
+  .rowbtns { display: flex; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="app"></div>
+</div>
+
+<script>
+// 实验靶场：同一套业务，三种渲染变体。
+// ?variant=mild       温和改版：换文案、挪位置、换 class
+// ?variant=aggressive 激进改版：去掉 id、button 变 div、表格变卡片
+// 目标：让“基于 id/结构的 selector”失效，但页面仍可被人正常使用。
+const params = new URLSearchParams(location.search);
+const VARIANT = params.get('variant') || 'default';
+// 误报测试用：?bug=save-noop 让“保存”点了不生效（页面看起来正常，但功能坏了）
+const BUG = params.get('bug') || '';
+const AGGRESSIVE = VARIANT === 'aggressive';
+const MILD = VARIANT === 'mild';
+
+const loginText = MILD ? '立即登录' : '登录';
+const saveText = MILD ? '保存资料' : '保存';
+
+// 三种变体下 id 的取值：
+//   default    : 原始 id（selector 有效）
+//   mild       : id 全部改名 + 外层容器多套一层（selector 失效，但结构还在）
+//   aggressive : 没有 id，且标签也换了（selector 彻底失效）
+const ids = AGGRESSIVE
+  ? { user: '', pass: '', login: '', name: '', dept: '', note: '', save: '', table: '' }
+  : MILD
+    ? {
+        user: 'u-input', pass: 'p-input', login: 'btn-submit',
+        name: 'field-name', dept: 'field-dept', note: 'field-note',
+        save: 'btn-commit', table: 'grid-employees',
+      }
+    : { user: 'username', pass: 'password', login: 'login', name: 'emp-name', dept: 'emp-dept', note: 'emp-note', save: 'save', table: 'emp-table' };
+
+const state = { view: 'login', rows: defaultRows(), selected: null };
+
+function defaultRows() {
+  return [
+    { id: 1, name: '张伟', dept: '研发', note: '负责后端' },
+    { id: 2, name: '李娜', dept: '产品', note: '负责需求' },
+    { id: 3, name: '王强', dept: '测试', note: '负责质量' },
+    { id: 4, name: '赵敏', dept: '运维', note: '负责部署' },
+    { id: 5, name: '陈静', dept: '设计', note: '负责视觉' },
+  ];
+}
+
+const el = (tag, attrs = {}, text) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === '') continue;
+    if (k === 'class') n.className = v; else n.setAttribute(k, v);
+  }
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+function render() {
+  const app = document.getElementById('app');
+  app.replaceChildren();
+  // 温和改版：多包一层容器，让依赖父子结构的 selector 也失效
+  const host = MILD ? el('div', { class: 'form-shell' }) : app;
+  if (MILD) app.append(host);
+  if (state.view === 'login') return renderLogin(host);
+  if (state.view === 'list') return renderList(host);
+  if (state.view === 'detail') return renderDetail(host);
+}
+
+function renderLogin(app) {
+  app.append(el('h1', {}, '员工管理系统'), el('div', { class: 'sub' }, '登录后管理员工信息'));
+
+  app.append(el('label', { for: ids.user }, '用户名'));
+  const user = el('input', { placeholder: '请输入用户名' });
+  if (ids.user) user.id = ids.user;
+  user.setAttribute('data-role', 'username');
+  app.append(user);
+
+  app.append(el('label', { for: ids.pass }, '密码'));
+  const pass = el('input', { type: 'password', placeholder: '请输入密码' });
+  if (ids.pass) pass.id = ids.pass;
+  pass.setAttribute('data-role', 'password');
+  app.append(pass);
+
+  const actions = el('div', { class: 'actions' });
+  const btn = AGGRESSIVE
+    ? el('div', { class: 'btn primary', role: 'button', tabindex: '0', 'data-role': 'login' }, loginText)
+    : el('button', { class: 'primary', 'data-role': 'login' }, loginText);
+  if (ids.login) btn.id = ids.login;
+  btn.addEventListener('click', () => {
+    if (!user.value || !pass.value) {
+      showMsg(app, '请输入用户名和密码', 'err');
+      return;
+    }
+    state.view = 'list';
+    render();
+  });
+  actions.append(btn);
+  app.append(actions);
+  app.append(el('div', { class: 'msg' }));
+}
+
+function renderList(app) {
+  app.append(el('h1', {}, '员工列表'), el('div', { class: 'sub' }, '点击“查看”编辑员工信息'));
+
+  if (AGGRESSIVE) {
+    // 卡片式布局：结构完全变了
+    const list = el('div', { class: 'cards', 'data-role': 'employee-list' });
+    state.rows.forEach((r) => {
+      const c = el('div', { class: 'card', 'data-role': 'employee-card' });
+      c.append(el('div', { 'data-role': 'emp-name' }, r.name));
+      c.append(el('div', { class: 'sub' }, r.dept + ' · ' + r.note));
+      const b = el('div', { class: 'btn', role: 'button', tabindex: '0', 'data-role': 'view' }, '查看');
+      b.addEventListener('click', () => { state.selected = r.id; state.view = 'detail'; render(); });
+      c.append(b);
+      list.append(c);
+    });
+    app.append(list);
+  } else {
+    const table = el('table', { 'data-role': 'employee-table' });
+    if (ids.table) table.id = ids.table;
+    const thead = el('thead');
+    const htr = el('tr');
+    ['姓名', '部门', '备注', '操作'].forEach((h) => htr.append(el('th', {}, h)));
+    thead.append(htr);
+    table.append(thead);
+    const tbody = el('tbody');
+    state.rows.forEach((r, i) => {
+      const tr = el('tr', { 'data-row': String(i + 1) });
+      tr.append(el('td', {}, r.name), el('td', {}, r.dept), el('td', {}, r.note));
+      const td = el('td');
+      const a = el('a', { href: 'javascript:void(0)', role: 'button', 'data-role': 'view' }, '查看');
+      a.addEventListener('click', () => { state.selected = r.id; state.view = 'detail'; render(); });
+      td.append(a);
+      tr.append(td);
+      tbody.append(tr);
+    });
+    table.append(tbody);
+    app.append(table);
+  }
+}
+
+function renderDetail(app) {
+  const row = state.rows.find((r) => r.id === state.selected);
+  app.append(el('h1', {}, '编辑员工'), el('div', { class: 'sub' }, '修改后点击保存'));
+
+  app.append(el('label', {}, '姓名'));
+  const name = el('input', { placeholder: '姓名' });
+  if (ids.name) name.id = ids.name;
+  name.setAttribute('data-role', 'emp-name');
+  name.value = row.name;
+  app.append(name);
+
+  app.append(el('label', {}, '部门'));
+  const dept = el('select');
+  if (ids.dept) dept.id = ids.dept;
+  dept.setAttribute('data-role', 'emp-dept');
+  ['研发', '产品', '测试', '运维', '设计'].forEach((d) => {
+    const o = el('option', { value: d }, d);
+    if (d === row.dept) o.selected = true;
+    dept.append(o);
+  });
+  app.append(dept);
+
+  app.append(el('label', {}, '备注'));
+  const note = el('textarea', { placeholder: '备注' });
+  if (ids.note) note.id = ids.note;
+  note.setAttribute('data-role', 'emp-note');
+  note.value = row.note;
+  app.append(note);
+
+  const actions = el('div', { class: 'actions' });
+  const back = AGGRESSIVE
+    ? el('div', { class: 'btn', role: 'button', tabindex: '0', 'data-role': 'back' }, '返回列表')
+    : el('button', { 'data-role': 'back' }, '返回列表');
+  back.addEventListener('click', () => { state.view = 'list'; render(); });
+
+  const save = AGGRESSIVE
+    ? el('div', { class: 'btn primary', role: 'button', tabindex: '0', 'data-role': 'save' }, saveText)
+    : el('button', { class: 'primary', 'data-role': 'save' }, saveText);
+  if (ids.save) save.id = ids.save;
+  save.addEventListener('click', () => {
+    if (BUG === 'save-noop') {
+      // 注入的缺陷：按钮有反应，但什么都没保存，也不报错。
+      // 人眼很难发现；只有断言“保存后的数据”才能抓住它。
+      return;
+    }
+    row.name = name.value;
+    row.dept = dept.value;
+    row.note = note.value;
+    showMsg(app, '已保存：' + row.name + ' / ' + row.dept, 'ok');
+  });
+
+  actions.append(save, back);
+  app.append(actions);
+  app.append(el('div', { class: 'msg' }));
+}
+
+function showMsg(app, text, kind) {
+  let m = app.querySelector('.msg');
+  if (!m) { m = el('div', { class: 'msg' }); app.append(m); }
+  m.className = 'msg ' + kind;
+  m.textContent = text;
+}
+
+render();
+</script>
+</body>
+</html>
