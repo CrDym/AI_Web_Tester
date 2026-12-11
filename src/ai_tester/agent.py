@@ -5,7 +5,7 @@ from .driver import PlaywrightDriver
 from .logger import logger
 from . import run_context
 from .llm_utils import create_chat_openai, get_prompts_dir
-from langchain.schema import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 class AITesterAgent:
     def __init__(self, driver: PlaywrightDriver, model_name: str = None, temperature: float = 0.0, use_vision: bool = False, auto_vision: bool = True, interactive_mode: bool = False, enable_code_rewrite: bool = False):

@@ -97,7 +97,7 @@ import os
 import json
 import hashlib
 from typing import Dict, Any, Optional
-from langchain.schema import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from .logger import logger
 from . import run_context
 from .llm_utils import create_chat_openai, get_prompts_dir
