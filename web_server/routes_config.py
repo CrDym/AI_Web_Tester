@@ -112,9 +112,12 @@ def create_config_router(deps: ConfigRouteDeps) -> APIRouter:
         if not os.path.exists(envs_file):
             return JSONResponse([])
         with open(envs_file, "r", encoding="utf-8") as file:
-            envs = _normalize_environments(json.load(file), deps.stable_env_id)
-        with open(envs_file, "w", encoding="utf-8") as file:
-            json.dump(envs, file, ensure_ascii=False, indent=2)
+            raw = json.load(file)
+        envs = _normalize_environments(raw, deps.stable_env_id)
+        # GET 只读：仅当规范化确实改变了内容时才写回，避免只读请求改动文件
+        if envs != raw:
+            with open(envs_file, "w", encoding="utf-8") as file:
+                json.dump(envs, file, ensure_ascii=False, indent=2)
         return JSONResponse(envs)
 
     @router.post("/api/environments")

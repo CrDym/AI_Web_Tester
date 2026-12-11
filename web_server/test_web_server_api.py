@@ -875,3 +875,43 @@ def test_extract_token_usage_tolerates_bad_values():
 
     # 数值无法解析、旧结构又不是 dict 时，返回 None 而不是抛异常
     assert extract_token_usage(Fake()) is None
+
+
+def test_get_environments_does_not_rewrite_a_normal_file(app_client):
+    """GET 只读：内容已规范时不应改动文件（mtime 与内容都不变）。"""
+    app_module, client, headers = app_client
+
+    envs_file = Path(app_module.ENVS_FILE)
+    envs_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = [{"id": "env_keep", "name": "测试环境", "base_url": "https://example.test"}]
+    envs_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    import os
+    import time
+    os.utime(envs_file, (0, 0))  # 人为设一个旧时间戳
+    before_mtime = envs_file.stat().st_mtime
+    before_content = envs_file.read_text(encoding="utf-8")
+
+    res = client.get("/api/environments", headers=headers)
+
+    assert res.status_code == 200, res.text
+    assert res.json() == payload
+    assert envs_file.stat().st_mtime == before_mtime, "GET 不应改动文件"
+    assert envs_file.read_text(encoding="utf-8") == before_content
+
+
+def test_get_environments_still_normalises_when_needed(app_client):
+    """内容不规范时仍会写回规范化结果（例如缺 id）。"""
+    app_module, client, headers = app_client
+
+    envs_file = Path(app_module.ENVS_FILE)
+    envs_file.parent.mkdir(parents=True, exist_ok=True)
+    envs_file.write_text(json.dumps([{"name": "无 id 环境", "base_url": "https://x.test"}]), encoding="utf-8")
+
+    res = client.get("/api/environments", headers=headers)
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert len(body) == 1 and body[0]["id"].startswith("env_")
+    # 写回后文件也应带上 id
+    assert json.loads(envs_file.read_text(encoding="utf-8"))[0]["id"] == body[0]["id"]
