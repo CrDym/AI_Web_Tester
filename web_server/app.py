@@ -88,9 +88,9 @@ except Exception:
 
 from langchain_core.messages import SystemMessage, HumanMessage
 try:
-    from src.ai_tester.llm_utils import create_chat_openai, get_prompts_dir
+    from src.ai_tester.llm_utils import create_chat_openai, extract_token_usage, get_prompts_dir
 except Exception:
-    from llm_utils import create_chat_openai, get_prompts_dir
+    from llm_utils import create_chat_openai, extract_token_usage, get_prompts_dir
 try:
     from web_server.routes_case_generation import PromptPresetError, _load_prompt_preset
 except Exception:
@@ -717,12 +717,7 @@ def _make_ai_fix_suggestion(run_meta: Dict[str, Any], case_doc: Dict[str, Any], 
     llm = create_chat_openai(model=model_name, api_key=api_key, base_url=api_base, temperature=0)
     resp = llm.invoke([SystemMessage(content=system), HumanMessage(content=user)])
     content = (resp.content or "").strip()
-    token_usage = None
-    try:
-        if hasattr(resp, "response_metadata") and isinstance(resp.response_metadata, dict):
-            token_usage = resp.response_metadata.get("token_usage")
-    except Exception:
-        token_usage = None
+    token_usage = extract_token_usage(resp)
     if content.startswith("```json"):
         content = content[7:-3].strip()
     elif content.startswith("```"):

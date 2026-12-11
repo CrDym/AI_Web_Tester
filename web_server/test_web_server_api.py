@@ -822,3 +822,56 @@ def test_healer_loads_prompt_from_configured_prompts_dir(monkeypatch, tmp_path):
     healer = healer_module.SelfHealer(cache_dir=str(tmp_path / "healer_cache"))
 
     assert healer.system_prompt == "测试用自愈提示词"
+
+
+def test_extract_token_usage_reads_new_usage_metadata():
+    from langchain_core.messages import AIMessage
+    from src.ai_tester.llm_utils import extract_token_usage
+
+    message = AIMessage(
+        content="x",
+        usage_metadata={"input_tokens": 11, "output_tokens": 7, "total_tokens": 18},
+    )
+
+    assert extract_token_usage(message) == {
+        "prompt_tokens": 11,
+        "completion_tokens": 7,
+        "total_tokens": 18,
+    }
+
+
+def test_extract_token_usage_falls_back_to_legacy_response_metadata():
+    from langchain_core.messages import AIMessage
+    from src.ai_tester.llm_utils import extract_token_usage
+
+    message = AIMessage(
+        content="x",
+        response_metadata={
+            "token_usage": {"prompt_tokens": 3, "completion_tokens": 4, "total_tokens": 7}
+        },
+    )
+
+    assert extract_token_usage(message) == {
+        "prompt_tokens": 3,
+        "completion_tokens": 4,
+        "total_tokens": 7,
+    }
+
+
+def test_extract_token_usage_returns_none_without_usage():
+    from langchain_core.messages import AIMessage
+    from src.ai_tester.llm_utils import extract_token_usage
+
+    assert extract_token_usage(None) is None
+    assert extract_token_usage(AIMessage(content="x")) is None
+
+
+def test_extract_token_usage_tolerates_bad_values():
+    from src.ai_tester.llm_utils import extract_token_usage
+
+    class Fake:
+        usage_metadata = {"input_tokens": "n/a", "output_tokens": None, "total_tokens": 5}
+        response_metadata = {"token_usage": "not a dict"}
+
+    # 数值无法解析、旧结构又不是 dict 时，返回 None 而不是抛异常
+    assert extract_token_usage(Fake()) is None

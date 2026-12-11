@@ -4,7 +4,7 @@ from typing import Dict, Any
 from .driver import PlaywrightDriver
 from .logger import logger
 from . import run_context
-from .llm_utils import create_chat_openai, get_prompts_dir
+from .llm_utils import create_chat_openai, extract_token_usage, get_prompts_dir
 from langchain_core.messages import HumanMessage, SystemMessage
 
 class AITesterAgent:
@@ -376,16 +376,13 @@ class AITesterAgent:
             try:
                 response = self.llm.invoke(messages)
                 content = response.content.strip()
-                step_usage = None
-                
-                # 打印 Token 消耗情况
-                if hasattr(response, 'response_metadata') and 'token_usage' in response.response_metadata:
-                    usage = response.response_metadata['token_usage']
-                    step_usage = usage
-                    step_tokens = usage.get('total_tokens', 0)
+                # 打印 Token 消耗情况（兼容新旧两种返回结构）
+                step_usage = extract_token_usage(response)
+                if step_usage:
+                    step_tokens = step_usage.get('total_tokens', 0)
                     intent_tokens += step_tokens
                     self.total_tokens += step_tokens
-                    logger.info(f"📊 本步 Token 消耗: Prompt={usage.get('prompt_tokens', 0)}, Completion={usage.get('completion_tokens', 0)}, 总计={step_tokens}")
+                    logger.info(f"📊 本步 Token 消耗: Prompt={step_usage.get('prompt_tokens', 0)}, Completion={step_usage.get('completion_tokens', 0)}, 总计={step_tokens}")
                 
                 # 使用正则安全提取 JSON，优先匹配 ```json 块，否则匹配最外层的 {} (非贪婪)
                 import re

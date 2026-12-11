@@ -12,9 +12,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 try:
-    from src.ai_tester.llm_utils import create_chat_openai
+    from src.ai_tester.llm_utils import create_chat_openai, extract_token_usage
 except Exception:
-    from llm_utils import create_chat_openai
+    from llm_utils import create_chat_openai, extract_token_usage
 
 
 async def _invoke_llm_async(llm, messages):
@@ -238,12 +238,7 @@ def create_case_generation_router(deps: CaseGenerationRouteDeps) -> APIRouter:
             )
             user_prompt = f"初始URL: {req.start_url}\n自然语言指令:\n{req.instruction}"
             response = await _invoke_llm_async(llm, [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
-            token_usage = None
-            try:
-                if hasattr(response, "response_metadata") and isinstance(response.response_metadata, dict):
-                    token_usage = response.response_metadata.get("token_usage")
-            except Exception:
-                token_usage = None
+            token_usage = extract_token_usage(response)
             data = json.loads(response.content)
             case_id = deps.stable_case_id(req.name or "natural")
             db = deps.session_factory()
@@ -303,12 +298,7 @@ def create_case_generation_router(deps: CaseGenerationRouteDeps) -> APIRouter:
             )
             user_prompt = f"默认分组: {default_group}\n默认起始URL: {default_start_url}\n自然语言用例内容:\n{text}"
             resp = await _invoke_llm_async(llm, [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
-            token_usage = None
-            try:
-                if hasattr(resp, "response_metadata") and isinstance(resp.response_metadata, dict):
-                    token_usage = resp.response_metadata.get("token_usage")
-            except Exception:
-                token_usage = None
+            token_usage = extract_token_usage(resp)
             cases = parse_nl_import_response(resp.content or "", default_group, default_start_url)
             items = []
             for i, case_doc in enumerate(cases):

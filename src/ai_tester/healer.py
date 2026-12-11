@@ -100,7 +100,7 @@ from typing import Dict, Any, Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 from .logger import logger
 from . import run_context
-from .llm_utils import create_chat_openai, get_prompts_dir
+from .llm_utils import create_chat_openai, extract_token_usage, get_prompts_dir
 
 class SelfHealer:
     def __init__(self, model_name: str = None, temperature: float = 0.0, use_vision: bool = False, cache_dir: str = ".healer_cache"):
@@ -227,12 +227,7 @@ Please find the new `id` (the number inside the brackets, e.g., 8, 9, 10) for th
         try:
             response = self.llm.invoke(messages)
             content = response.content.strip()
-            token_usage = None
-            try:
-                if hasattr(response, "response_metadata") and isinstance(response.response_metadata, dict):
-                    token_usage = response.response_metadata.get("token_usage")
-            except Exception:
-                token_usage = None
+            token_usage = extract_token_usage(response)
             
             if content.startswith("```json"):
                 content = content[7:-3].strip()

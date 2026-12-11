@@ -12,10 +12,10 @@ from langchain_core.messages import HumanMessage
 from pydantic import BaseModel
 
 try:
-    from src.ai_tester.llm_utils import create_chat_openai
+    from src.ai_tester.llm_utils import create_chat_openai, extract_token_usage
     from web_server.runtime_utils import mask_secret
 except Exception:
-    from llm_utils import create_chat_openai
+    from llm_utils import create_chat_openai, extract_token_usage
     from runtime_utils import mask_secret
 
 
@@ -210,12 +210,7 @@ def create_config_router(deps: ConfigRouteDeps) -> APIRouter:
             )
             loop = asyncio.get_event_loop()
             resp = await loop.run_in_executor(None, lambda: llm.invoke([HumanMessage(content="ping")]))
-            token_usage = None
-            try:
-                if hasattr(resp, "response_metadata") and isinstance(resp.response_metadata, dict):
-                    token_usage = resp.response_metadata.get("token_usage")
-            except Exception:
-                token_usage = None
+            token_usage = extract_token_usage(resp)
 
             latency_ms = int((time.time() - t0) * 1000)
             reply = str(getattr(resp, "content", "")).strip()
