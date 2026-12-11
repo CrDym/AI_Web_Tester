@@ -58,8 +58,11 @@ export const getLogTone = (log: string) => {
 export const getErrorMessage = (e: unknown, fallback = '操作失败'): string => {
   if (e instanceof Error) {
     // axios 错误带 response.data.error
-    const resp = (e as { response?: { data?: { error?: string } } }).response;
-    return resp?.data?.error || e.message || fallback;
+    const resp = (e as { response?: { data?: { error?: string; detail?: string } } }).response;
+    // 后端有时把结论放在 error、把处理建议放在 detail；两者都展示，避免用户只看到一半
+    const data = resp?.data;
+    if (data?.error && data?.detail) return `${data.error} ${data.detail}`;
+    return data?.error || data?.detail || e.message || fallback;
   }
   return fallback;
 };

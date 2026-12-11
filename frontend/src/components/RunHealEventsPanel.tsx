@@ -10,7 +10,7 @@ interface RunHealEventsPanelProps {
   approvingHeals: Record<string, boolean>;
   onOpenCompare: (event: HealEvent) => void;
   onOpenScreenshot: (file: string) => void;
-  onApproveHeal: (oldSelector: string, newSelector: string, intent: string) => void;
+  onApproveHeal: (oldSelector: string, newSelector: string, intent: string, matchCount?: number | null) => void;
 }
 
 export default function RunHealEventsPanel({
@@ -119,7 +119,7 @@ interface ApproveHealButtonProps {
   event: HealEvent;
   approvedHeals: Record<string, boolean>;
   approvingHeals: Record<string, boolean>;
-  onApproveHeal: (oldSelector: string, newSelector: string, intent: string) => void;
+  onApproveHeal: (oldSelector: string, newSelector: string, intent: string, matchCount?: number | null) => void;
 }
 
 function ApproveHealButton({
@@ -133,18 +133,25 @@ function ApproveHealButton({
   if (!candidate) return null;
   const approved = !!approvedHeals[candidate.key];
   const approving = !!approvingHeals[candidate.key];
+  const matchCount = event.match_count ?? null;
+  const notUnique = matchCount !== null && matchCount !== 1;
 
   return (
     <button
-      onClick={() => onApproveHeal(candidate.oldSelector, candidate.newSelector, candidate.intent)}
-      disabled={approved || approving}
+      onClick={() => onApproveHeal(candidate.oldSelector, candidate.newSelector, candidate.intent, matchCount)}
+      disabled={approved || approving || notUnique}
+      title={
+        notUnique
+          ? `该 selector 自愈时匹配到 ${matchCount} 个元素，写回会引入歧义；请重新录制或手工修正`
+          : undefined
+      }
       className={`text-[10px] px-2 py-1 rounded-xl border ml-auto transition-colors ${
         approved
           ? 'border-emerald-200 text-emerald-700 bg-emerald-50 cursor-default'
           : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
       } ${approving ? 'opacity-70' : ''} disabled:opacity-60`}
     >
-      {approved ? '已批准' : approving ? '审批中...' : '批准写回'}
+      {notUnique ? `不可写回（匹配 ${matchCount} 个）` : approved ? '已批准' : approving ? '审批中...' : '批准写回'}
     </button>
   );
 }

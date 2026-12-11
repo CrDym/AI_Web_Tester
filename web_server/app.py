@@ -894,7 +894,10 @@ def _build_python_script(case: Dict[str, Any]) -> str:
         lines.append(f"        print(f\"   🚑 [Step {idx+1}] 原选择器失效，正在触发 AI 自愈引擎...\", flush=True)")
         lines.append("        current_dom = agent.get_dom_tree_str()")
         lines.append("        screenshot = driver.get_screenshot()")
-        lines.append(f"        new_id = healer.heal(selector_{idx}, step_intent_{idx}, current_dom, screenshot)")
+        lines.append(
+            f"        new_id = healer.heal(selector_{idx}, step_intent_{idx}, current_dom, screenshot,"
+            f" verify_selector=driver.count_matches)"
+        )
         lines.append("        if new_id:")
         lines.append(f"            print(f\"   🧪 [Step {idx+1}] AI 已给出候选定位，开始尝试执行验证...\", flush=True)")
         lines.append("            try:")
@@ -1278,6 +1281,8 @@ async def push_heal_event(session_id: str, request: Request):
         "original_selector": data.get("original_selector"),
         "new_id": data.get("new_id"),
         "new_selector": data.get("new_selector"),
+        # 引擎侧回填：新 selector 当时在页面上匹配到的元素数。None 表示未能判定。
+        "match_count": data.get("match_count"),
         "reason": data.get("reason"),
         "success": bool(data.get("success", False)),
         "source": data.get("source"),

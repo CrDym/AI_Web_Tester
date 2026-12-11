@@ -1022,7 +1022,12 @@ function App() {
     }
   };
 
-  const handleApproveHeal = async (oldSel: string | null | undefined, newSel: string | null | undefined, stepIntent?: string | null) => {
+  const handleApproveHeal = async (
+    oldSel: string | null | undefined,
+    newSel: string | null | undefined,
+    stepIntent?: string | null,
+    matchCount?: number | null,
+  ) => {
     if (!selectedRun?.case_id || oldSel === null || oldSel === undefined || !newSel) return;
     const oldSelector = String(oldSel || '').trim();
     const newSelector = String(newSel || '').trim();
@@ -1037,7 +1042,8 @@ function App() {
       await apiClient.post(`/api/cases/${selectedRun.case_id}/heal/approve`, {
         old_selector: oldSelector,
         new_selector: newSelector,
-        step_intent: intent
+        step_intent: intent,
+        match_count: typeof matchCount === 'number' ? matchCount : null,
       });
       setApprovedHeals((prev) => ({ ...prev, [key]: true }));
       setLogs(prev => [...prev, `✅ 已将用例 ${selectedRun.case_id} 中的选择器更新为: ${newSelector}`]);

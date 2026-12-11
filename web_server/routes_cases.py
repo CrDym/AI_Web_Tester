@@ -292,8 +292,28 @@ def create_cases_router(deps: CasesRouteDeps) -> APIRouter:
         old_selector = (data.get("old_selector") or "").strip()
         new_selector = (data.get("new_selector") or "").strip()
         step_intent = (data.get("step_intent") or "").strip()
+        match_count = data.get("match_count", None)
         if not new_selector:
             return JSONResponse({"error": "Missing parameters"}, status_code=400)
+
+        # 唯一性校验：引擎在自愈时已把新 selector 的匹配数回填到事件里。
+        # 匹配到多个元素的 selector 写回用例后会成为隐患（点错元素、断言误命中），
+        # 因此这里直接拒绝，而不是静默写入。
+        if match_count is not None:
+            try:
+                match_count_num = int(match_count)
+            except (TypeError, ValueError):
+                match_count_num = None
+            if match_count_num is not None and match_count_num != 1:
+                return JSONResponse(
+                    {
+                        "error": "新 selector 在页面上不是唯一的，拒绝写回。",
+                        "detail": f"该 selector 在自愈发生时匹配到 {match_count_num} 个元素，期望恰好 1 个。"
+                                  "建议重新录制该步骤，或手工填写更精确的 selector。",
+                        "match_count": match_count_num,
+                    },
+                    status_code=409,
+                )
 
         db = deps.session_factory()
         try:

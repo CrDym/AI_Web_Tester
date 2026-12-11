@@ -96,7 +96,7 @@ def _text_selector_is_ambiguous(dom_tree_str: str, selector: Optional[str]) -> b
 import os
 import json
 import hashlib
-from typing import Dict, Any, Optional
+from typing import Callable, Dict, Any, Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 from .logger import logger
 from . import run_context
@@ -157,9 +157,19 @@ class SelfHealer:
         unique_string = f"{original_selector}_{element_description}"
         return hashlib.md5(unique_string.encode('utf-8')).hexdigest()
 
-    def heal(self, original_selector: str, element_description: str, dom_tree_str: str, screenshot_base64: str = None) -> Optional[str]:
+    def heal(
+        self,
+        original_selector: str,
+        element_description: str,
+        dom_tree_str: str,
+        screenshot_base64: str = None,
+        verify_selector: Optional[Callable[[str], Optional[int]]] = None,
+    ) -> Optional[str]:
         """
-        触发元素自愈机制，返回新的 AI ID
+        触发元素自愈机制，返回新的 AI ID。
+
+        verify_selector: 可选回调，接收候选 selector，返回它在页面上匹配到的元素个数
+        （None 表示无法判定）。用于在事件里记录唯一性，供人工批准时判断能否安全写回。
         """
         logger.warning(f"🚑 触发 AI 元素自愈机制!")
         logger.info(f"   丢失的定位器: '{original_selector}'")
@@ -335,7 +345,18 @@ Please find the new `id` (the number inside the brackets, e.g., 8, 9, 10) for th
                     elif 'nth-child' in new_selector or '>' in new_selector:
                         score -= 20
                 
+                # 唯一性校验：selector 若匹配多个元素，写回用例后会成为隐患。
+                # 这里只记录结果，是否允许写回由批准接口把关。
+                match_count = None
+                if verify_selector and new_selector:
+                    try:
+                        match_count = verify_selector(new_selector)
+                    except Exception:
+                        match_count = None
+
                 logger.info(f"   ✅ 自愈成功! 找到新的元素 ID: [{new_id}]. 稳定性评分: {score}. 原因: {result.get('reason')}")
+                if match_count is not None:
+                    logger.info(f"   🔍 新 selector 在当前页面匹配数: {match_count}")
                 self._push_heal_event({
                     "success": True,
                     "source": "llm",
@@ -343,6 +364,7 @@ Please find the new `id` (the number inside the brackets, e.g., 8, 9, 10) for th
                     "original_selector": original_selector,
                     "new_id": new_id,
                     "new_selector": new_selector,
+                    "match_count": match_count,
                     "reason": f"[Score: {score}] " + (result.get("reason") or ""),
                     "token_usage": token_usage,
                     "model": os.environ.get("OPENAI_MODEL_NAME"),

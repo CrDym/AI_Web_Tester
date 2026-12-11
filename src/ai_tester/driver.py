@@ -3,7 +3,7 @@ import re
 import base64
 import json
 from io import BytesIO
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from PIL import Image, ImageDraw, ImageFont
 
 class PlaywrightDriver:
@@ -183,6 +183,28 @@ class PlaywrightDriver:
             pass
                     
         return self.page.locator(selector)
+
+    def count_matches(self, selector: str) -> Optional[int]:
+        """统计 selector 在当前页面（含各 iframe）匹配到的元素数量。
+
+        返回 None 表示无法判定（selector 语法错误等）；返回 0 表示没有匹配；
+        返回 >1 表示存在歧义 —— 这种 selector 不应被写回用例。
+        自愈结果用它做唯一性校验，避免把一个能匹配多个元素的 selector 埋进用例。
+        """
+        if not selector or not str(selector).strip():
+            return None
+        try:
+            # 注意：page.frames 已经包含主 frame，不要再额外加 self.page，否则主文档会被重复计数。
+            total = 0
+            for frame in self.page.frames:
+                try:
+                    total += frame.locator(selector).count()
+                except Exception:
+                    # 单个 frame 里语法不成立时跳过，不影响其它 frame
+                    continue
+            return total
+        except Exception:
+            return None
 
     def _handle_overlay_block(self):
         """处理遮挡物的通用逻辑"""

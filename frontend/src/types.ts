@@ -59,6 +59,8 @@ export interface HealEvent {
   original_selector?: string | null;
   new_id?: string | null;
   new_selector?: string | null;
+  /** 引擎在自愈时测得的新 selector 匹配数：1=唯一可写回；None=未能判定；其它=有歧义 */
+  match_count?: number | null;
   reason?: string | null;
   success?: boolean;
   source?: string | null;

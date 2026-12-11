@@ -970,3 +970,84 @@ def test_get_environments_still_normalises_when_needed(app_client):
     assert len(body) == 1 and body[0]["id"].startswith("env_")
     # 写回后文件也应带上 id
     assert json.loads(envs_file.read_text(encoding="utf-8"))[0]["id"] == body[0]["id"]
+
+
+def test_heal_approve_rejects_non_unique_selector(app_client):
+    """match_count 不是 1 时拒绝写回，并说明原因。"""
+    _, client, headers = app_client
+    case_id = _create_case(client, headers)
+
+    res = client.post(
+        "/api/cases/%s/heal/approve" % case_id,
+        headers=headers,
+        json={"old_selector": "#old", "new_selector": ".list-item", "match_count": 5},
+    )
+
+    assert res.status_code == 409, res.text
+    body = res.json()
+    assert body["match_count"] == 5
+    assert "不是唯一" in body["error"]
+
+    # 用例未被修改
+    steps = client.get("/api/cases/%s" % case_id, headers=headers).json()["steps"]
+    assert steps[0]["selector"] == "#old"
+
+
+def test_heal_approve_accepts_unique_selector(app_client):
+    """match_count == 1 时正常写回。"""
+    _, client, headers = app_client
+    case_id = _create_case(client, headers)
+
+    res = client.post(
+        "/api/cases/%s/heal/approve" % case_id,
+        headers=headers,
+        json={"old_selector": "#old", "new_selector": "[data-testid='new']", "match_count": 1},
+    )
+
+    assert res.status_code == 200, res.text
+    steps = client.get("/api/cases/%s" % case_id, headers=headers).json()["steps"]
+    assert steps[0]["selector"] == "[data-testid='new']"
+
+
+def test_heal_approve_allows_when_uniqueness_unknown(app_client):
+    """未提供 match_count（例如旧事件）时不阻断，保持向后兼容。"""
+    _, client, headers = app_client
+    case_id = _create_case(client, headers)
+
+    res = client.post(
+        "/api/cases/%s/heal/approve" % case_id,
+        headers=headers,
+        json={"old_selector": "#old", "new_selector": "[data-testid='new']"},
+    )
+
+    assert res.status_code == 200, res.text
+
+
+def test_heal_event_stores_match_count(app_client):
+    """引擎回传的 match_count 要写进 heal_events，供审计与批准校验使用。"""
+    app_module, _client, _headers = app_client
+    from web_server.app import active_runs
+
+    run_id = "run_match_count"
+    active_runs[run_id] = {"id": run_id, "status": "running", "screenshots": [], "heal_events": []}
+
+    import asyncio
+    from fastapi import Request
+
+    payload = {
+        "intent": "点击登录",
+        "original_selector": "#old",
+        "new_selector": ".ambiguous",
+        "match_count": 3,
+        "success": True,
+    }
+
+    class FakeRequest:
+        async def json(self):
+            return payload
+
+    asyncio.run(app_module.push_heal_event(run_id, FakeRequest()))
+
+    evt = active_runs[run_id]["heal_events"][0]
+    assert evt["match_count"] == 3
+    active_runs.pop(run_id, None)
