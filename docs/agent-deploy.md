@@ -24,7 +24,7 @@ lsof -nP -iTCP:5173 -sTCP:LISTEN
 
 ## 2. 准备缺失的依赖
 
-已验证的依赖组合使用 Python 3.8 和 Node.js 22.x（至少 22.12）；需要 npm。先检查版本。下例假定 `python3` 是所选解释器；否则用相应可执行文件创建环境。不覆盖已有 `venv`，不在运行中的前端目录执行 `npm ci`（它会替换 `node_modules`）。
+已验证的依赖组合使用 Python 3.12 和 Node.js 22.x（至少 22.12）；需要 npm。先检查版本。系统自带的 `python3` 可能仍是 3.8，**必须用 3.12 创建环境**；若 `python3 --version` 不是 3.12，把下例中的 `python3` 换成实际的 3.12 可执行文件（如 `python3.12`）。不覆盖已有 `venv`，不在运行中的前端目录执行 `npm ci`（它会替换 `node_modules`）。
 
 ```sh
 python3 --version

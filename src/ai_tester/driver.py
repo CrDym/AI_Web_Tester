@@ -229,7 +229,8 @@ class PlaywrightDriver:
             return False
         tag = m.group(1).lower()
         text = m.group(3)
-        script = """
+        # 原始字符串：这段是 JavaScript，其中的 \s \u4e00 等由 JS 解释，不该被 Python 当作转义
+        script = r"""
         ({ tag, text }) => {
             const normalize = (value) => String(value || '').replace(/\s+/g, ' ').trim();
             const target = normalize(text);

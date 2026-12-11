@@ -24,7 +24,7 @@ No output from `lsof` means no listener. On Linux, `ss -ltnp` is an alternative.
 
 ## 2. Prepare missing dependencies
 
-Use the tested Python 3.8 dependency set and Node.js 22.x (22.12 or later in that line), with npm. Check versions first. The commands assume `python3` is the chosen interpreter; otherwise substitute its executable when creating the environment. Do not overwrite an existing `venv` or run `npm ci` against a running frontend: it replaces `node_modules`.
+Use the tested Python 3.12 dependency set and Node.js 22.x (22.12 or later in that line), with npm. Check versions first. The system `python3` may still be 3.8, so **create the environment with 3.12**; if `python3 --version` is not 3.12, substitute the actual 3.12 executable (for example `python3.12`) in the commands below. Do not overwrite an existing `venv` or run `npm ci` against a running frontend: it replaces `node_modules`.
 
 ```sh
 python3 --version
