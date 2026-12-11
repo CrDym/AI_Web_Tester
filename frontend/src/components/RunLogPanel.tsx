@@ -1,12 +1,18 @@
+import { useEffect, useRef } from 'react';
+import { Camera } from 'lucide-react';
+import type { LinkedLogItem } from '../utils/logTimeline';
 import { getLogTone } from '../utils/runUi';
 
 type RunLogFilter = 'all' | 'error' | 'warning' | 'ai' | 'success';
 
 interface RunLogPanelProps {
   filter: RunLogFilter;
-  filteredLogs: string[];
+  filteredLogs: LinkedLogItem[];
   stats: Record<RunLogFilter, number>;
   onFilterChange: (filter: RunLogFilter) => void;
+  highlightedIndex?: number | null;
+  onLogClick?: (item: LinkedLogItem) => void;
+  interactive?: boolean;
 }
 
 const FILTERS: Array<{ key: RunLogFilter; label: string }> = [
@@ -17,7 +23,25 @@ const FILTERS: Array<{ key: RunLogFilter; label: string }> = [
   { key: 'success', label: '成功' },
 ];
 
-export default function RunLogPanel({ filter, filteredLogs, stats, onFilterChange }: RunLogPanelProps) {
+export default function RunLogPanel({
+  filter,
+  filteredLogs,
+  stats,
+  onFilterChange,
+  highlightedIndex = null,
+  onLogClick,
+  interactive = false,
+}: RunLogPanelProps) {
+  const rowRefs = useRef<Map<number, HTMLButtonElement | HTMLDivElement>>(new Map());
+
+  useEffect(() => {
+    if (highlightedIndex === null) return;
+    const el = rowRefs.current.get(highlightedIndex);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [highlightedIndex, filteredLogs]);
+
   return (
     <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
       <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
@@ -43,13 +67,54 @@ export default function RunLogPanel({ filter, filteredLogs, stats, onFilterChang
           </div>
         ) : (
           <div className="p-4 font-mono text-[13px] leading-relaxed space-y-1">
-            {filteredLogs.map((log, i) => {
-              const tone = getLogTone(log);
+            {filteredLogs.map((item) => {
+              const tone = getLogTone(item.text);
+              const isHighlighted = highlightedIndex === item.index;
+              const isLinked = item.shotIndex !== null;
+              const baseClasses = `flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors ${isHighlighted ? 'bg-[#13966f]/10 border border-[#13966f]/40 dark:bg-[#13966f]/15 dark:border-[#13966f]/50' : 'hover:bg-zinc-100/70 dark:hover:bg-zinc-900/70'}`;
+
+              if (interactive && isLinked && onLogClick) {
+                return (
+                  <button
+                    key={item.index}
+                    ref={(el) => {
+                      if (el) rowRefs.current.set(item.index, el);
+                      else rowRefs.current.delete(item.index);
+                    }}
+                    type="button"
+                    onClick={() => onLogClick(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onLogClick(item);
+                      }
+                    }}
+                    tabIndex={0}
+                    aria-label={`定位到第 ${(item.shotIndex ?? 0) + 1} 张截图`}
+                    className={`${baseClasses} w-full text-left focus:outline-none focus:ring-2 focus:ring-[#13966f]/50`}
+                  >
+                    <span className="mt-0.5 w-8 shrink-0 text-[10px] text-zinc-400 dark:text-zinc-600 select-none tabular-nums">{String(item.index + 1).padStart(2, '0')}</span>
+                    <span className={`mt-0.5 w-5 h-5 shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold leading-none ${tone.iconWrap}`}>{tone.icon}</span>
+                    <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${tone.text}`}>{item.text}</span>
+                    <span className="ml-2 mt-0.5 shrink-0 text-[#087653] dark:text-[#13966f] opacity-70" title={`可定位到第 ${(item.shotIndex ?? 0) + 1} 张截图`}>
+                      <Camera className="w-3 h-3" />
+                    </span>
+                  </button>
+                );
+              }
+
               return (
-                <div key={i} className="flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-zinc-100/70 dark:hover:bg-zinc-900/70 transition-colors">
-                  <span className="mt-0.5 w-8 shrink-0 text-[10px] text-zinc-400 dark:text-zinc-600 select-none tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                <div
+                  key={item.index}
+                  ref={(el) => {
+                    if (el) rowRefs.current.set(item.index, el);
+                    else rowRefs.current.delete(item.index);
+                  }}
+                  className={baseClasses}
+                >
+                  <span className="mt-0.5 w-8 shrink-0 text-[10px] text-zinc-400 dark:text-zinc-600 select-none tabular-nums">{String(item.index + 1).padStart(2, '0')}</span>
                   <span className={`mt-0.5 w-5 h-5 shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold leading-none ${tone.iconWrap}`}>{tone.icon}</span>
-                  <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${tone.text}`}>{log}</span>
+                  <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${tone.text}`}>{item.text}</span>
                 </div>
               );
             })}

@@ -29,6 +29,8 @@ import SuiteRunDetailPanel from './components/SuiteRunDetailPanel';
 import type { CaseDoc, NaturalLanguageImportItem, RunDetail, SuiteDoc, SuiteRunDetail, SuiteRunItem, SuiteRunSummary, SuiteSummary, TestCase } from './types';
 import { formatRunTime, formatStatus, formatTokenUsage } from './utils/formatters';
 import { getLogKind } from './utils/runUi';
+import type { LinkedLogItem } from './utils/logTimeline';
+import { findNearestLogIndex, getShotLogHint, linkLogs } from './utils/logTimeline';
 import { useAuth } from './hooks/useAuth';
 import { getErrorMessage } from './utils/runUi';
 import { useCaseEditor } from './hooks/useCaseEditor';
@@ -147,6 +149,11 @@ function App() {
     moveStep,
   } = useCaseEditor();
   const [runLogFilter, setRunLogFilter] = useState<'all' | 'error' | 'warning' | 'ai' | 'success'>('all');
+  const [highlightedLogIndex, setHighlightedLogIndex] = useState<number | null>(null);
+  const [shotLogHint, setShotLogHint] = useState<string | null>(null);
+  // 区分当前截图是由「截图侧操作/运行加载」选中，还是由「点击日志」选中。
+  // 点击日志后高亮应停留在被点击的日志上，不能因为截图切换而被自动重新定位。
+  const shotLinkSourceRef = useRef<'shot' | 'log'>('shot');
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [selectedRun, setSelectedRun] = useState<RunDetail | null>(null);
   const [runDetailStandalone, setRunDetailStandalone] = useState(false);
@@ -338,6 +345,8 @@ function App() {
     resetScreenshots();
     setSuiteLogs([]);
     setSuiteScreenshot(null);
+    setHighlightedLogIndex(null);
+    setShotLogHint(null);
   };
 
   const fetchSuites = async () => {
@@ -682,6 +691,9 @@ function App() {
       }
       stopRunPolling();
       setIsRunning(false);
+      setHighlightedLogIndex(null);
+      setShotLogHint(null);
+      shotLinkSourceRef.current = 'shot';
 
       const res = await apiClient.get(`/api/runs/${runId}`);
       const detail: RunDetail = res.data;
@@ -771,6 +783,8 @@ function App() {
     setSelectedRunId(null);
     setSelectedRun(null);
     setRunDetailStandalone(false);
+    setHighlightedLogIndex(null);
+    setShotLogHint(null);
     apiClient.get(`/api/cases/${selectedCase.id}`).then(res => {
       // 请求序号守卫：快速切换用例时丢弃迟到的响应，避免 A 的响应覆盖 B 的 caseDoc
       if (seq !== caseLoadSeqRef.current) return null;
@@ -1416,12 +1430,18 @@ function App() {
     setSelectedRun(null);
     resetScreenshots();
     setLogs([]);
+    setHighlightedLogIndex(null);
+    setShotLogHint(null);
   };
 
+  const linkedRunLogs = useMemo(() => {
+    return linkLogs(logs, selectedRun?.log_ts, selectedRun?.screenshots || []);
+  }, [logs, selectedRun?.log_ts, selectedRun?.screenshots]);
+
   const filteredRunLogs = useMemo(() => {
-    if (runLogFilter === 'all') return logs;
-    return logs.filter((log) => getLogKind(log) === runLogFilter);
-  }, [logs, runLogFilter]);
+    if (runLogFilter === 'all') return linkedRunLogs;
+    return linkedRunLogs.filter((item) => getLogKind(item.text) === runLogFilter);
+  }, [linkedRunLogs, runLogFilter]);
 
   const runLogStats = useMemo(() => {
     const base = { all: logs.length, error: 0, warning: 0, ai: 0, success: 0 };
@@ -1441,6 +1461,70 @@ function App() {
   ] : [];
 
   const isReplayMode = !!selectedRunId && !isRunning;
+
+  // 切换运行记录时清空上一轮的高亮与提示，并将截图来源置为「截图侧」，
+  // 这样运行详情加载后自动选中的最后一张截图会正常触发日志联动。
+  useEffect(() => {
+    if (!selectedRunId) return;
+    setHighlightedLogIndex(null);
+    setShotLogHint(null);
+    shotLinkSourceRef.current = 'shot';
+  }, [selectedRunId]);
+
+  // 截图选中后自动定位到时间最近的日志；仅在回放模式且来源为「截图侧」时生效。
+  // 点击日志也会改变 selectedShotFile，但来源会被设为「日志侧」，从而避免这里把高亮移到别的日志。
+  useEffect(() => {
+    if (!isReplayMode || !selectedRunId || !selectedRun || !selectedShotFile) return;
+    if (shotLinkSourceRef.current === 'log') return;
+    const shot = selectedRun.screenshots?.find((s) => s.file === selectedShotFile);
+    if (!shot || !Number.isFinite(shot.ts) || shot.ts <= 0) {
+      setShotLogHint(null);
+      setHighlightedLogIndex(null);
+      return;
+    }
+    const nearestLog = findNearestLogIndex(selectedRun.log_ts, shot.ts);
+    if (nearestLog === null) {
+      setShotLogHint(getShotLogHint(selectedRun.log_ts, null));
+      setHighlightedLogIndex(null);
+    } else {
+      setShotLogHint(getShotLogHint(selectedRun.log_ts, nearestLog));
+      setHighlightedLogIndex(nearestLog);
+      const kind = getLogKind(logs[nearestLog]);
+      if (runLogFilter !== 'all' && kind !== runLogFilter) {
+        setRunLogFilter('all');
+      }
+    }
+  }, [isReplayMode, selectedRunId, selectedRun, selectedShotFile, logs, runLogFilter]);
+
+  const handleLogClick = (item: LinkedLogItem) => {
+    if (!isReplayMode || !selectedRunId || !selectedRun) return;
+    if (!Number.isFinite(item.ts) || item.ts <= 0 || item.shotIndex === null) return;
+    const shot = selectedRun.screenshots?.[item.shotIndex];
+    if (!shot?.file) return;
+    shotLinkSourceRef.current = 'log';
+    setHighlightedLogIndex(item.index);
+    setShotLogHint(getShotLogHint(selectedRun.log_ts, item.index));
+    setSelectedShotFile(shot.file);
+    void loadScreenshotFile(selectedRunId, shot.file).then((b64) => {
+      if (b64) setScreenshot(b64);
+    });
+    const container = screenshotsContainerRef.current;
+    if (container) {
+      const btn = container.children[item.shotIndex] as HTMLElement | undefined;
+      btn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  };
+
+  const handleSelectShotFile = (file: string) => {
+    shotLinkSourceRef.current = 'shot';
+    setSelectedShotFile(file);
+  };
+
+  const handleOpenScreenshot = (file: string) => {
+    shotLinkSourceRef.current = 'shot';
+    openRunScreenshot(file);
+  };
+
   const activeCaseForRun = selectedCase || (selectedRun ? cases.find((c) => c.id === selectedRun.case_id) || null : null);
   const mainCaseContext = selectedCase || (runDetailStandalone && selectedRun ? activeCaseForRun : null);
   const mainTitle = mainCaseContext?.name || (selectedRun ? `运行记录 ${selectedRun.id}` : '未选择用例');
@@ -1719,6 +1803,9 @@ function App() {
                             filteredLogs={filteredRunLogs}
                             stats={runLogStats}
                             onFilterChange={setRunLogFilter}
+                            highlightedIndex={highlightedLogIndex}
+                            onLogClick={handleLogClick}
+                            interactive={isReplayMode}
                           />
 
                           <RunHealEventsPanel
@@ -1727,7 +1814,7 @@ function App() {
                             approvedHeals={approvedHeals}
                             approvingHeals={approvingHeals}
                             onOpenCompare={handleOpenHealCompare}
-                            onOpenScreenshot={openRunScreenshot}
+                            onOpenScreenshot={handleOpenScreenshot}
                             onApproveHeal={handleApproveHeal}
                           />
                           <RunTokenPanel run={selectedRun} />
@@ -1825,9 +1912,10 @@ function App() {
                 selectedShotFile={selectedShotFile}
                 shotCache={shotCache}
                 screenshotsContainerRef={screenshotsContainerRef}
-                onSelectShotFile={setSelectedShotFile}
+                onSelectShotFile={handleSelectShotFile}
                 onScreenshotChange={setScreenshot}
                 loadScreenshotFile={loadScreenshotFile}
+                linkHint={shotLogHint}
               />
             </div>
           </>

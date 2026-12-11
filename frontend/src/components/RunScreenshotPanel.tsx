@@ -15,6 +15,7 @@ interface RunScreenshotPanelProps {
   onSelectShotFile: (file: string) => void;
   onScreenshotChange: (screenshot: string) => void;
   loadScreenshotFile: (runId: string, file: string) => Promise<string>;
+  linkHint?: string | null;
 }
 
 export default function RunScreenshotPanel({
@@ -29,6 +30,7 @@ export default function RunScreenshotPanel({
   onSelectShotFile,
   onScreenshotChange,
   loadScreenshotFile,
+  linkHint,
 }: RunScreenshotPanelProps) {
   const screenshots = selectedRun?.screenshots || [];
 
@@ -93,6 +95,11 @@ export default function RunScreenshotPanel({
                 {selectedShotFile ? (
                   <span className="text-[10px] text-[#087653] font-mono bg-[#13966f]/10 px-2 py-0.5 rounded-md border border-[#13966f]/20 normal-case tracking-normal">
                     {selectedShotFile}
+                  </span>
+                ) : null}
+                {linkHint ? (
+                  <span className="text-[10px] text-[#087653] font-mono bg-[#13966f]/10 px-2 py-0.5 rounded-md border border-[#13966f]/20 normal-case tracking-normal">
+                    {linkHint}
                   </span>
                 ) : null}
               </div>
